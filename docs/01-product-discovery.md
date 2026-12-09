@@ -3,143 +3,103 @@
 **Version:** 0.1  
 **Status:** Preliminary research
 
-## 1. Research Objective
+## 1. Objective
 
-The purpose of the discovery phase is to explore existing maritime solutions, identify potential user needs and establish a clear product direction for Coastal Intelligence.
+Explore existing maritime platforms, identify potential user needs and establish a product direction for Coastal Intelligence.
 
-## 2. Competitive Landscape
+## 2. Existing Solutions
 
-| Platform | Core functionality |
+| Platform | Main functionality |
 |---|---|
 | BarentsWatch | Maritime forecasts and coastal conditions |
-| Kystinfo | Maritime geographic information and map layers |
-| Kystdatahuset | Maritime traffic statistics and analytics |
-| NAIS | Vessel tracking and AIS visualization |
+| Kystinfo | Maritime maps and geographic data |
+| Kystdatahuset | Maritime traffic statistics |
+| NAIS | AIS and vessel tracking |
 | Windy | Interactive weather visualization |
 | PredictWind | Marine forecasts and route planning |
 | MarineTraffic | Vessel tracking and maritime activity |
 
-### References
+Existing platforms already provide extensive maritime data and map visualization. Coastal Intelligence will explore opportunities within cross-source analysis, automated insights and geographic monitoring.
 
-- https://www.barentswatch.no/
-- https://www.kystverket.no/
-- https://kystdatahuset.kystverket.no/
-- https://nais.kystverket.no/
-- https://www.windy.com/
-- https://www.predictwind.com/
-- https://www.marinetraffic.com/
+## 3. Target Audience and User Needs
 
-## 3. Key Findings
+The primary audience is maritime professionals and small to medium-sized maritime businesses.
 
-Existing maritime platforms provide extensive functionality within weather forecasting, vessel tracking and geographic visualization.
-
-Combining maritime data in a single interface is therefore not sufficient as a unique product proposition.
-
-Potential opportunities include:
-
-- Cross-source maritime and environmental analysis.
-- Personalized geographic monitoring.
-- Automated detection of changes and patterns.
-- Geographic comparison of coastal conditions.
-- Transparent data quality and availability indicators.
-- Combined analysis of vessel activity and environmental conditions.
-
-## 4. Target Audience
-
-The primary target audience consists of maritime professionals and small to medium-sized maritime businesses interested in exploring, analyzing and monitoring coastal conditions.
-
-Potential secondary audiences include:
-
-- Aquaculture businesses.
-- Environmental organizations.
-- Coastal management authorities.
-- Researchers and students.
-
-## 5. Potential User Needs
+Potential secondary audiences include aquaculture businesses, environmental organizations, coastal authorities and researchers.
 
 | User need | Proposed solution |
 |---|---|
-| Access information from multiple sources | Unified data integration |
-| Understand geographic conditions | Interactive map |
-| Explore maritime activity | Vessel visualization and filtering |
-| Compare coastal locations | Geographic and statistical analysis |
-| Identify meaningful changes | Intelligence Feed |
-| Monitor specific areas | Custom Area Intelligence |
+| Access multiple data sources | Unified data platform |
+| Explore coastal conditions | Interactive map |
+| Understand maritime activity | Vessel visualization and statistics |
+| Compare locations | Geographic analysis |
+| Identify changes and patterns | Automated insights |
+| Monitor areas of interest | Custom monitoring areas |
 | Understand data reliability | Source and freshness indicators |
 
-These user needs are preliminary hypotheses and have not yet been validated through user interviews.
+User needs are preliminary hypotheses and have not yet been validated through user research.
 
-## 6. Product Direction
+## 4. Product Direction
 
-Coastal Intelligence combines maritime and environmental intelligence within a unified geographic platform.
+Coastal Intelligence combines maritime and environmental data in a professional, interactive geographic platform.
 
-The platform is built around five principles:
+Core principles:
 
-- Explore
-- Analyze
-- Monitor
-- Discover
-- Trust
+- **Explore:** Interactive maps and data layers.
+- **Analyze:** Statistics and geographic comparisons.
+- **Monitor:** Areas of interest and configurable criteria.
+- **Discover:** Automated insights and pattern detection.
+- **Trust:** Transparent data sources and limitations.
 
-The visual direction combines a professional Maritime Command Center with an immersive Interactive Ocean Explorer.
+The visual direction combines a Maritime Command Center with an Interactive Ocean Explorer.
 
-## 7. Proposed Differentiation
+## 5. Proposed Differentiation
 
-### Multi-Source Intelligence
+| Feature | Purpose |
+|---|---|
+| Multi-Source Intelligence | Combine data from independent providers |
+| Intelligence Feed | Identify changes and unusual patterns using explainable rules |
+| Custom Area Intelligence | Analyze user-defined geographic areas |
+| Condition Windows | Identify periods matching environmental criteria |
+| Maritime Environmental Analysis | Explore relationships between vessel activity and environmental conditions |
+| Data Transparency | Display data sources, timestamps and availability |
 
-Combine independent maritime and environmental datasets through a modular data integration architecture.
+These are proposed capabilities, not verified unique market features.
 
-### Intelligence Feed
-
-Automatically identify and present relevant changes, unusual patterns and threshold exceedances using explainable rules.
-
-### Custom Area Intelligence
-
-Enable geographic analysis within user-defined areas of interest.
-
-### Condition Windows
-
-Identify periods during which multiple user-defined environmental conditions are satisfied simultaneously.
-
-### Maritime Environmental Analysis
-
-Explore potential relationships between vessel activity, geographic locations and environmental conditions.
-
-### Data Transparency
-
-Clearly communicate data sources, timestamps, limitations and availability.
-
-These features represent proposed differentiation rather than verified market uniqueness.
-
-## 8. Initial Development Strategy
+## 6. Initial Development Strategy
 
 The first prototype will prioritize:
 
-- Interactive geographic visualization.
-- Integration with real external datasets.
-- Maritime activity visualization.
-- Basic filtering and statistical analysis.
-- Explainable rule-based insights.
-- A modular backend architecture.
+- Interactive maps.
+- Real maritime data.
+- Vessel visualization and filtering.
+- Basic statistics and rule-based insights.
+- Modular backend architecture.
 
-The broader monitoring and environmental analysis capabilities will be introduced incrementally.
+Additional functionality will be introduced incrementally.
 
-The final scope depends on data availability and technical feasibility.
+## 7. Risks and Uncertainties
 
-## 9. Risks and Uncertainties
-
-- External API access and usage restrictions.
-- Incomplete geographic coverage.
-- Differences in data formats and update frequencies.
-- Limited historical data availability.
-- Infrastructure and hosting costs.
+- API access and licensing.
+- Geographic coverage and data quality.
+- Historical data availability.
+- Infrastructure costs.
 - Unvalidated user needs.
-- Development scope and time constraints.
+- Development time and scope.
 
-## 10. Discovery Conclusion
+## 8. Conclusion and Next Steps
 
 Coastal Intelligence will be developed as an extensible maritime intelligence platform rather than a conventional weather dashboard.
 
-The initial development phase will focus on validating external data sources and establishing a functional end-to-end data pipeline.
+The next step is to validate available data sources, define the MVP and establish the technical architecture.
 
-Further functionality will be introduced based on technical feasibility and user value.
+## 9. References
+
+- BarentsWatch — https://www.barentswatch.no/
+- Kystverket — https://www.kystverket.no/
+- Kystinfo — https://kystinfo.kystverket.no/
+- Kystdatahuset — https://kystdatahuset.kystverket.no/
+- NAIS — https://nais.kystverket.no/
+- Windy — https://www.windy.com/
+- PredictWind — https://www.predictwind.com/
+- MarineTraffic — https://www.marinetraffic.com/
