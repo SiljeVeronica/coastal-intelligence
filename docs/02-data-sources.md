@@ -34,8 +34,9 @@ Used for vessel visualization, filtering, traffic statistics and rule-based anom
 
 - Format: Parquet
 - Purpose: Historical analysis and fallback dataset
-- Status: TCP connection verified (2026-12-09).
-- Data reception: Pending validation.
+- Status: TCP connection and raw data reception verified.
+- Validation date: 2026-12-09.
+- AIS decoding: Pending.
 
 [Documentation](https://hais.kystverket.no/about)
 
