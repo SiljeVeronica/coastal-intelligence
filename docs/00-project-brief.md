@@ -6,7 +6,7 @@
 | Project owner | Silje Veronica Følsvik |
 | Project type | Independent software development and portfolio project |
 | Domain | Maritime technology, environmental intelligence and GIS |
-| Version | 0.2 |
+| Version | 0.3 |
 | Status | Early development |
 | Started | December 2026 |
 
@@ -14,88 +14,72 @@
 
 Coastal Intelligence is a maritime intelligence platform for monitoring, visualizing and analyzing coastal conditions through interactive maps, multi-source data integration and geospatial analytics.
 
-The platform combines maritime and environmental data to help users explore coastal conditions, understand vessel activity and identify meaningful patterns along the Norwegian coastline.
+The vision is to create an extensible platform that combines maritime activity and environmental data to generate meaningful insights along the Norwegian coastline.
 
-## 2. Background and Problem Statement
+## 2. Problem Statement
 
-Maritime and environmental data are available across several independent platforms. This can make it difficult to combine information, compare geographic locations and identify relationships between different datasets.
+Maritime and environmental data are distributed across multiple independent platforms, potentially making it difficult to compare locations, monitor conditions and identify relationships between datasets.
 
-The project explores the following question:
+Coastal Intelligence explores how these data sources can be integrated into a unified geographic platform.
 
-How can maritime and environmental data from multiple sources be integrated into a unified geographic platform that simplifies exploration, analysis and monitoring?
+The identified challenges remain preliminary hypotheses.
 
-The identified challenges are preliminary hypotheses and require further validation.
+## 3. Target Audience
 
-## 3. Product Vision
+**Primary audience:** Maritime professionals and small to medium-sized maritime businesses.
 
-Create a professional and extensible maritime intelligence platform that transforms fragmented coastal data into meaningful geographic insights.
+**Secondary audiences:**
 
-The platform should provide a foundation for maritime activity analysis, environmental monitoring and automated insights.
+- Aquaculture businesses
+- Environmental organizations
+- Coastal management authorities
+- Researchers and students
 
-## 4. Target Audience
+The target audience and user needs remain subject to validation.
 
-The primary audience is maritime professionals and small to medium-sized maritime businesses.
-
-Potential secondary audiences include:
-
-- Aquaculture businesses.
-- Environmental organizations.
-- Coastal management authorities.
-- Researchers and students.
-
-The target audience remains a working hypothesis.
-
-## 5. Product Principles
+## 4. Product Principles
 
 | Principle | Description |
 |---|---|
-| Explore | Discover coastal conditions through interactive maps and data layers |
-| Analyze | Compare locations and investigate maritime and environmental data |
-| Monitor | Follow geographic areas and configurable conditions |
-| Discover | Identify changes, patterns and unusual activity |
-| Trust | Communicate data sources, quality and limitations |
+| Explore | Interactive maps and geographic data layers |
+| Analyze | Statistics, comparisons and geographic analysis |
+| Monitor | Areas of interest and configurable conditions |
+| Discover | Automated insights and pattern detection |
+| Trust | Transparent data sources, quality and limitations |
 
-## 6. Initial MVP
+## 5. Initial MVP
 
-The first prototype will focus on establishing a functional end-to-end data pipeline and an interactive geographic interface.
+The first prototype focuses on maritime activity visualization and establishing a functional end-to-end data pipeline.
 
-### In scope
+### In Scope
 
-- Interactive map of the Norwegian coastline.
-- Real AIS vessel data, subject to availability.
-- Vessel positions and available vessel information.
-- Vessel filtering and geographic exploration.
-- Basic maritime traffic statistics.
-- Simple, explainable rule-based anomaly detection.
-- Modular backend with a documented API.
-- Data validation and error handling.
-- Data source attribution and update timestamps.
-- Basic automated tests.
-- Publicly accessible demonstration.
+- Interactive map of the Norwegian coastline
+- Real AIS vessel data
+- Vessel positions, details and filtering
+- Basic maritime traffic statistics
+- Explainable rule-based insights
+- Modular backend and documented REST API
+- Data validation and error handling
+- Data source attribution and timestamps
+- Basic automated tests and public demonstration
 
-Historical AIS data will be used as a fallback if live data integration is unavailable.
+Historical AIS data will serve as a fallback if live integration is unavailable.
 
-### Out of scope
+### Out of Scope
 
-- Advanced environmental analysis.
-- User accounts and personalized dashboards.
-- Automated notifications.
-- Advanced spatial analysis.
-- Machine learning.
-- Large-scale historical data processing.
+- Advanced environmental and spatial analysis
+- User accounts and personalized monitoring
+- Automated notifications
+- Persistent database storage
+- Machine learning
 
-Additional environmental data sources and persistent database storage will be introduced incrementally.
+## 6. Design Direction
 
-## 7. Design Direction
+The visual identity combines a professional Maritime Command Center with an immersive Interactive Ocean Explorer.
 
-The visual identity combines two concepts:
+The interface prioritizes interactive maps, a dark maritime color palette, clear typography and meaningful data visualization.
 
-- Maritime Command Center.
-- Interactive Ocean Explorer.
-
-The interface will prioritize interactive geographic exploration, a dark maritime color palette, clear typography and meaningful data visualization.
-
-Proposed application sections:
+Planned application sections:
 
 - Overview
 - Map
@@ -103,56 +87,44 @@ Proposed application sections:
 - Monitoring
 - Data Sources
 
-The initial prototype will focus primarily on the map and analytics experience.
+The initial prototype focuses on the map and analytics experience.
 
-## 8. Project Objectives and Success Criteria
+## 7. Objectives and Success Criteria
 
-### Objectives
+The project aims to demonstrate practical competence in fullstack development, backend engineering, data integration, GIS and software architecture.
 
-- Develop a professional fullstack application using real external data.
-- Establish a modular and maintainable system architecture.
-- Gain practical experience with backend development, GIS and data integration.
-- Implement reliable data processing and analytical functionality.
-- Establish good development, testing and documentation practices.
+The MVP is considered successful when:
 
-### Success Criteria
-
-The initial prototype is considered successful when:
-
-- Real maritime data can be retrieved and processed.
-- Vessels can be explored through an interactive map.
-- Users can filter and analyze available vessel information.
-- The system generates basic, explainable insights.
+- Real AIS data can be retrieved, decoded and processed.
+- Vessel data is accessible through a documented API.
+- Users can explore and filter vessels on an interactive map.
+- Basic statistics and explainable insights are available.
 - Missing or unavailable data is handled gracefully.
-- Core functionality is tested and documented.
-- A working demonstration is publicly accessible.
+- Core functionality is tested, documented and publicly accessible.
 
-## 9. Constraints and Future Development
+## 8. Constraints and Future Development
 
 ### Constraints
 
-- Single-developer project.
-- Limited development time and infrastructure budget.
-- External data availability, licensing and geographic coverage.
-- AI-assisted development with developer ownership and understanding.
+- Single-developer project
+- Limited development time and infrastructure budget
+- External data availability, licensing and coverage
+- AI-assisted development with developer ownership and understanding
 
 The initial geographic focus is Northwestern Norway, particularly Møre og Romsdal.
 
 ### Future Development
 
-- Multi-source weather and ocean data integration.
-- PostgreSQL and PostGIS.
-- Custom Area Intelligence.
-- Condition Windows.
-- Advanced Intelligence Feed.
-- Coastal Time Machine and historical analysis.
-- Personalized monitoring and notifications.
-- Environmental and vessel activity analysis.
-- Machine learning and predictive analytics.
+- Weather and ocean data integration
+- PostgreSQL and PostGIS
+- Custom Area Intelligence
+- Condition Windows
+- Advanced Intelligence Feed
+- Historical maritime and environmental analysis
+- Personalized monitoring and notifications
+- Machine learning and anomaly detection
 
-Technical decisions, data sources and development milestones are documented separately.
-
-## 10. Disclaimer
+## 9. Disclaimer
 
 Coastal Intelligence is an independent educational and portfolio project.
 
@@ -164,12 +136,13 @@ External data may be incomplete, delayed or inaccurate.
 
 - [Product Discovery](01-product-discovery.md)
 - [Data Sources](02-data-sources.md)
-- Technical Specification — planned
-- Project Roadmap — planned
+- [Technical Specification](03-technical-specification.md)
+- [Project Roadmap](04-roadmap.md)
 
 ## Document History
 
 | Version | Date | Description |
 |---|---|---|
 | 0.1 | 2026-12-09 | Initial project brief |
-| 0.2 | 2026-12-09 | Simplified documentation and revised MVP scope |
+| 0.2 | 2026-12-09 | Revised MVP scope |
+| 0.3 | 2026-12-10 | Simplified project brief |
