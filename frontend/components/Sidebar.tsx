@@ -34,6 +34,10 @@ interface SidebarProps {
   isLoadingEnvironment: boolean;
   environmentError: string | null;
   clearLocation: () => void;
+  showSymbols: boolean;
+  setShowSymbols: (show: boolean) => void;
+  showHeatmap: boolean;
+  setShowHeatmap: (show: boolean) => void;
 }
 
 const CATEGORIES = [
@@ -60,11 +64,64 @@ export default function Sidebar({
   isLoadingEnvironment,
   environmentError,
   clearLocation,
+  showSymbols,
+  setShowSymbols,
+  showHeatmap,
+  setShowHeatmap,
 }: SidebarProps) {
   const isFiltered = searchQuery !== "" || selectedCategories.length > 0;
 
   return (
     <aside className="flex w-80 flex-col overflow-y-auto border-r border-slate-800 bg-[#070f18] p-4 text-white">
+      {/* Map Layers Section */}
+      <div className="mb-4 rounded-lg border border-slate-800 bg-[#0b1623] p-3 text-white">
+        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+          Map Layers
+        </h2>
+        <div className="space-y-2 text-xs">
+          <label className="flex items-center justify-between cursor-pointer">
+            <span className="text-slate-300">Vessel Symbols</span>
+            <input
+              type="checkbox"
+              checked={showSymbols}
+              onChange={(e) => setShowSymbols(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-700 bg-[#070f18] text-teal-500 focus:ring-teal-400"
+            />
+          </label>
+          <label className="flex items-center justify-between cursor-pointer">
+            <span className="text-slate-300">Vessel Density Heatmap</span>
+            <input
+              type="checkbox"
+              checked={showHeatmap}
+              onChange={(e) => setShowHeatmap(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-700 bg-[#070f18] text-teal-500 focus:ring-teal-400"
+            />
+          </label>
+        </div>
+
+        {showHeatmap && (
+          <div className="mt-3 border-t border-slate-800 pt-3">
+            <p className="text-[11px] font-semibold text-slate-300">
+              Current Vessel Density
+            </p>
+            <p className="mt-0.5 text-[10px] text-slate-500">
+              Shows the concentration of vessels based on their latest reported positions.
+            </p>
+            <div className="mt-2 flex items-center justify-between text-[10px] text-slate-400">
+              <span>Low</span>
+              <div
+                className="h-2 flex-1 mx-2 rounded"
+                style={{
+                  background:
+                    "linear-gradient(to right, rgba(45, 212, 191, 0.4), rgba(250, 204, 21, 0.8), rgba(248, 113, 113, 1))",
+                }}
+              />
+              <span>High</span>
+            </div>
+          </div>
+        )}
+      </div>
+
       <div className="mb-4">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
           Vessel Filter & Search

@@ -45,6 +45,10 @@ export default function Home() {
   const [isConnected, setIsConnected] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
 
+  // Map Layers state
+  const [showSymbols, setShowSymbols] = useState(true);
+  const [showHeatmap, setShowHeatmap] = useState(false);
+
   // Environmental Intelligence state
   const [isInspectMode, setIsInspectMode] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState<{ lat: number; lon: number } | null>(null);
@@ -178,6 +182,10 @@ export default function Home() {
           isLoadingEnvironment={isLoadingEnvironment}
           environmentError={environmentError}
           clearLocation={clearLocation}
+          showSymbols={showSymbols}
+          setShowSymbols={setShowSymbols}
+          showHeatmap={showHeatmap}
+          setShowHeatmap={setShowHeatmap}
         />
 
         <section className="relative min-h-0 flex-1">
@@ -188,6 +196,8 @@ export default function Home() {
             isInspectMode={isInspectMode}
             selectedLocation={selectedLocation}
             onSelectLocation={handleSelectLocation}
+            showSymbols={showSymbols}
+            showHeatmap={showHeatmap}
           />
         </section>
       </div>

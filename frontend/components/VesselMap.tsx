@@ -82,6 +82,8 @@ interface VesselMapProps {
   isInspectMode: boolean;
   selectedLocation: { lat: number; lon: number } | null;
   onSelectLocation: (lat: number, lon: number) => void;
+  showSymbols: boolean;
+  showHeatmap: boolean;
 }
 
 export default function VesselMap({
@@ -91,6 +93,8 @@ export default function VesselMap({
   isInspectMode,
   selectedLocation,
   onSelectLocation,
+  showSymbols,
+  showHeatmap,
 }: VesselMapProps) {
   const mapContainer = useRef<HTMLDivElement>(null);
   const [selectedVessel, setSelectedVessel] = useState<Vessel | null>(null);
@@ -103,6 +107,8 @@ export default function VesselMap({
   const onDataLoadedRef = useRef(onDataLoaded);
   const isInspectModeRef = useRef(isInspectMode);
   const onSelectLocationRef = useRef(onSelectLocation);
+  const showSymbolsRef = useRef(showSymbols);
+  const showHeatmapRef = useRef(showHeatmap);
 
   useEffect(() => {
     searchQueryRef.current = searchQuery;
@@ -110,7 +116,29 @@ export default function VesselMap({
     onDataLoadedRef.current = onDataLoaded;
     isInspectModeRef.current = isInspectMode;
     onSelectLocationRef.current = onSelectLocation;
-  }, [searchQuery, selectedCategories, onDataLoaded, isInspectMode, onSelectLocation]);
+    showSymbolsRef.current = showSymbols;
+    showHeatmapRef.current = showHeatmap;
+  }, [searchQuery, selectedCategories, onDataLoaded, isInspectMode, onSelectLocation, showSymbols, showHeatmap]);
+
+  // Toggle symbols layer visibility
+  useEffect(() => {
+    if (!mapRef.current || !mapRef.current.getLayer("vessels-layer")) return;
+    mapRef.current.setLayoutProperty(
+      "vessels-layer",
+      "visibility",
+      showSymbols ? "visible" : "none"
+    );
+  }, [showSymbols]);
+
+  // Toggle heatmap layer visibility
+  useEffect(() => {
+    if (!mapRef.current || !mapRef.current.getLayer("vessels-heatmap")) return;
+    mapRef.current.setLayoutProperty(
+      "vessels-heatmap",
+      "visibility",
+      showHeatmap ? "visible" : "none"
+    );
+  }, [showHeatmap]);
 
   // Manage marker when selectedLocation changes
   useEffect(() => {
@@ -266,11 +294,56 @@ export default function VesselMap({
         },
       });
 
+      // Heatmap layer (below symbols layer)
+      map.addLayer(
+        {
+          id: "vessels-heatmap",
+          type: "heatmap",
+          source: "vessels",
+          layout: {
+            visibility: showHeatmapRef.current ? "visible" : "none",
+          },
+          paint: {
+            "heatmap-weight": 1,
+            "heatmap-intensity": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              0, 1,
+              9, 3,
+            ],
+            "heatmap-color": [
+              "interpolate",
+              ["linear"],
+              ["heatmap-density"],
+              0, "rgba(11, 22, 35, 0)",
+              0.2, "rgba(45, 212, 191, 0.4)",
+              0.4, "rgba(96, 165, 250, 0.6)",
+              0.6, "rgba(250, 204, 21, 0.8)",
+              0.8, "rgba(251, 146, 60, 0.9)",
+              1, "rgba(248, 113, 113, 1)",
+            ],
+            "heatmap-radius": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              3, 15,
+              10, 25,
+              16, 35,
+            ],
+            "heatmap-opacity": 0.85,
+          },
+        },
+        undefined
+      );
+
+      // Symbols layer
       map.addLayer({
         id: "vessels-layer",
         type: "symbol",
         source: "vessels",
         layout: {
+          visibility: showSymbolsRef.current ? "visible" : "none",
           "icon-image": [
             "case",
             ["==", ["get", "hasDirection"], true],
