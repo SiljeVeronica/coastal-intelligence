@@ -52,6 +52,9 @@
 | December 10, 2026 | Functional backend |
 | December 11, 2026 | Interactive frontend with vessel data |
 | December 12, 2026 | Testing, refinement and deployment |
+| December 12, 2026 | Planning and data validation | Completed |
+| December 12, 2026 | Functional backend and AIS integration | Completed |
+| December 13, 2026 | Interactive frontend with vessel data | In progress |
 
 These milestones are initial targets and may be adjusted based on technical feasibility.
 
