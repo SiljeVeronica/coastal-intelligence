@@ -1,3 +1,4 @@
+
 # Coastal Intelligence
 
 A maritime intelligence platform for monitoring, visualizing and analyzing coastal conditions through interactive maps, multi-source data integration and geospatial analytics.
