@@ -14,15 +14,15 @@
 
 ## Phase 2 — Backend Development
 
-- [ ] Set up FastAPI application
-- [ ] Establish modular project structure
-- [ ] Implement AIS ingestion service
-- [ ] Implement data validation and normalization
-- [ ] Implement in-memory vessel cache
-- [ ] Implement REST API endpoints
-- [ ] Implement filtering and statistics
-- [ ] Implement basic rule-based insights
-- [ ] Handle reconnection and unavailable data
+- [x] Set up FastAPI application
+- [x] Establish modular project structure
+- [x] Implement AIS ingestion service
+- [x] Implement data validation and normalization
+- [x] Implement in-memory vessel cache
+- [x] Implement REST API endpoints
+- [x] Implement filtering and statistics
+- [x] Implement basic rule-based insights
+- [x] Handle reconnection and unavailable data
 
 ## Phase 3 — Frontend Development
 
