@@ -1,5 +1,24 @@
 "use client";
 
+import EnvironmentPanel from "./EnvironmentPanel";
+
+interface EnvironmentResponse {
+  latitude: number;
+  longitude: number;
+  forecast_time: string | null;
+  air_temperature: number | null;
+  wind_speed: number | null;
+  wind_direction: number | null;
+  significant_wave_height: number | null;
+  wave_direction: number | null;
+  sea_temperature: number | null;
+  ocean_current_speed: number | null;
+  ocean_current_direction: number | null;
+  source: string;
+  weather_available: boolean;
+  ocean_available: boolean;
+}
+
 interface SidebarProps {
   searchQuery: string;
   setSearchQuery: (query: string) => void;
@@ -8,6 +27,13 @@ interface SidebarProps {
   resetFilters: () => void;
   totalCount: number;
   filteredCount: number;
+  selectedLocation: { lat: number; lon: number } | null;
+  isInspectMode: boolean;
+  setIsInspectMode: (active: boolean) => void;
+  environmentData: EnvironmentResponse | null;
+  isLoadingEnvironment: boolean;
+  environmentError: string | null;
+  clearLocation: () => void;
 }
 
 const CATEGORIES = [
@@ -27,11 +53,18 @@ export default function Sidebar({
   resetFilters,
   totalCount,
   filteredCount,
+  selectedLocation,
+  isInspectMode,
+  setIsInspectMode,
+  environmentData,
+  isLoadingEnvironment,
+  environmentError,
+  clearLocation,
 }: SidebarProps) {
   const isFiltered = searchQuery !== "" || selectedCategories.length > 0;
 
   return (
-    <aside className="flex w-80 flex-col border-r border-slate-800 bg-[#070f18] p-4 text-white">
+    <aside className="flex w-80 flex-col overflow-y-auto border-r border-slate-800 bg-[#070f18] p-4 text-white">
       <div className="mb-4">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
           Vessel Filter & Search
@@ -94,7 +127,7 @@ export default function Sidebar({
       </div>
 
       {/* Matching count */}
-      <div className="mb-6 rounded-lg border border-slate-800 bg-[#0b1623] p-3 text-xs">
+      <div className="mb-2 rounded-lg border border-slate-800 bg-[#0b1623] p-3 text-xs">
         <div className="flex justify-between text-slate-400">
           <span>Matching vessels:</span>
           <span className="font-semibold text-teal-400">
@@ -103,15 +136,16 @@ export default function Sidebar({
         </div>
       </div>
 
-      {/* Weather / Ocean Layer Controls Placeholder */}
-      <div className="mt-auto rounded-lg border border-slate-800 bg-[#0b1623] p-3 opacity-60">
-        <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-          Environmental Layers
-        </p>
-        <p className="mt-1 text-[11px] text-slate-500">
-          Weather & ocean forecasts integration reserved for future extension.
-        </p>
-      </div>
+      {/* Environmental Intelligence Panel */}
+      <EnvironmentPanel
+        selectedLocation={selectedLocation}
+        isInspectMode={isInspectMode}
+        setIsInspectMode={setIsInspectMode}
+        environmentData={environmentData}
+        isLoading={isLoadingEnvironment}
+        error={environmentError}
+        clearLocation={clearLocation}
+      />
     </aside>
   );
 }

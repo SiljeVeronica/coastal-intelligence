@@ -26,3 +26,20 @@ class VesselListResponse(BaseModel):
     count: int
     vessels: list[Vessel]
     updated_at: datetime
+
+
+class EnvironmentResponse(BaseModel):
+    latitude: float
+    longitude: float
+    forecast_time: Optional[datetime] = None
+    air_temperature: Optional[float] = None
+    wind_speed: Optional[float] = None
+    wind_direction: Optional[float] = None
+    significant_wave_height: Optional[float] = None
+    wave_direction: Optional[float] = None
+    sea_temperature: Optional[float] = None
+    ocean_current_speed: Optional[float] = None
+    ocean_current_direction: Optional[float] = None
+    source: str = "MET Norway Locationforecast & Oceanforecast"
+    weather_available: bool = True
+    ocean_available: bool = True

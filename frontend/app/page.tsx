@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Header from "../components/Header";
 import Statistics from "../components/Statistics";
 import Sidebar from "../components/Sidebar";
@@ -20,6 +20,23 @@ interface Vessel {
   imo: number | null;
 }
 
+interface EnvironmentResponse {
+  latitude: number;
+  longitude: number;
+  forecast_time: string | null;
+  air_temperature: number | null;
+  wind_speed: number | null;
+  wind_direction: number | null;
+  significant_wave_height: number | null;
+  wave_direction: number | null;
+  sea_temperature: number | null;
+  ocean_current_speed: number | null;
+  ocean_current_direction: number | null;
+  source: string;
+  weather_available: boolean;
+  ocean_available: boolean;
+}
+
 export default function Home() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
@@ -27,6 +44,15 @@ export default function Home() {
   const [filteredCount, setFilteredCount] = useState(0);
   const [isConnected, setIsConnected] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+
+  // Environmental Intelligence state
+  const [isInspectMode, setIsInspectMode] = useState(false);
+  const [selectedLocation, setSelectedLocation] = useState<{ lat: number; lon: number } | null>(null);
+  const [environmentData, setEnvironmentData] = useState<EnvironmentResponse | null>(null);
+  const [isLoadingEnvironment, setIsLoadingEnvironment] = useState(false);
+  const [environmentError, setEnvironmentError] = useState<string | null>(null);
+
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const toggleCategory = (category: string) => {
     setSelectedCategories((prev) =>
@@ -46,6 +72,64 @@ export default function Home() {
     setFilteredCount(count);
     setLastUpdated(new Date().toISOString());
   };
+
+  const handleSelectLocation = (lat: number, lon: number) => {
+    setSelectedLocation({ lat, lon });
+    setIsInspectMode(false);
+  };
+
+  const clearLocation = () => {
+    setSelectedLocation(null);
+    setEnvironmentData(null);
+    setEnvironmentError(null);
+  };
+
+  // Fetch environment data when selectedLocation changes
+  useEffect(() => {
+    if (!selectedLocation) {
+      return;
+    }
+
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    async function fetchEnvironment() {
+      setIsLoadingEnvironment(true);
+      setEnvironmentError(null);
+
+      try {
+        const res = await fetch(
+          `http://localhost:8000/api/v1/environment?lat=${selectedLocation!.lat}&lon=${selectedLocation!.lon}`,
+          { signal: controller.signal }
+        );
+
+        if (!res.ok) {
+          throw new Error("Failed to fetch environmental forecast");
+        }
+
+        const data: EnvironmentResponse = await res.json();
+        if (!controller.signal.aborted) {
+          setEnvironmentData(data);
+          setIsLoadingEnvironment(false);
+        }
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name !== "AbortError" && !controller.signal.aborted) {
+          setEnvironmentError("Unable to retrieve forecast for this location.");
+          setIsLoadingEnvironment(false);
+        }
+      }
+    }
+
+    fetchEnvironment();
+
+    return () => {
+      controller.abort();
+    };
+  }, [selectedLocation]);
 
   // Check health and connection status periodically
   useEffect(() => {
@@ -87,6 +171,13 @@ export default function Home() {
           resetFilters={resetFilters}
           totalCount={allVessels.length}
           filteredCount={filteredCount}
+          selectedLocation={selectedLocation}
+          isInspectMode={isInspectMode}
+          setIsInspectMode={setIsInspectMode}
+          environmentData={environmentData}
+          isLoadingEnvironment={isLoadingEnvironment}
+          environmentError={environmentError}
+          clearLocation={clearLocation}
         />
 
         <section className="relative min-h-0 flex-1">
@@ -94,6 +185,9 @@ export default function Home() {
             searchQuery={searchQuery}
             selectedCategories={selectedCategories}
             onDataLoaded={handleDataLoaded}
+            isInspectMode={isInspectMode}
+            selectedLocation={selectedLocation}
+            onSelectLocation={handleSelectLocation}
           />
         </section>
       </div>

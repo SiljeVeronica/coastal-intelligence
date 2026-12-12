@@ -79,27 +79,64 @@ interface VesselMapProps {
   searchQuery: string;
   selectedCategories: string[];
   onDataLoaded: (vessels: Vessel[], filteredCount: number) => void;
+  isInspectMode: boolean;
+  selectedLocation: { lat: number; lon: number } | null;
+  onSelectLocation: (lat: number, lon: number) => void;
 }
 
 export default function VesselMap({
   searchQuery,
   selectedCategories,
   onDataLoaded,
+  isInspectMode,
+  selectedLocation,
+  onSelectLocation,
 }: VesselMapProps) {
   const mapContainer = useRef<HTMLDivElement>(null);
   const [selectedVessel, setSelectedVessel] = useState<Vessel | null>(null);
   const vesselsRef = useRef<Vessel[]>([]);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const markerRef = useRef<maplibregl.Marker | null>(null);
 
   const searchQueryRef = useRef(searchQuery);
   const selectedCategoriesRef = useRef(selectedCategories);
   const onDataLoadedRef = useRef(onDataLoaded);
+  const isInspectModeRef = useRef(isInspectMode);
+  const onSelectLocationRef = useRef(onSelectLocation);
 
   useEffect(() => {
     searchQueryRef.current = searchQuery;
     selectedCategoriesRef.current = selectedCategories;
     onDataLoadedRef.current = onDataLoaded;
-  }, [searchQuery, selectedCategories, onDataLoaded]);
+    isInspectModeRef.current = isInspectMode;
+    onSelectLocationRef.current = onSelectLocation;
+  }, [searchQuery, selectedCategories, onDataLoaded, isInspectMode, onSelectLocation]);
+
+  // Manage marker when selectedLocation changes
+  useEffect(() => {
+    if (!mapRef.current) return;
+    if (selectedLocation) {
+      if (!markerRef.current) {
+        markerRef.current = new maplibregl.Marker({ color: "#2dd4bf" })
+          .setLngLat([selectedLocation.lon, selectedLocation.lat])
+          .addTo(mapRef.current);
+      } else {
+        markerRef.current.setLngLat([selectedLocation.lon, selectedLocation.lat]);
+      }
+    } else {
+      if (markerRef.current) {
+        markerRef.current.remove();
+        markerRef.current = null;
+      }
+    }
+  }, [selectedLocation]);
+
+  // Manage cursor style when inspect mode changes
+  useEffect(() => {
+    if (!mapRef.current) return;
+    const canvas = mapRef.current.getCanvas();
+    canvas.style.cursor = isInspectMode ? "crosshair" : "";
+  }, [isInspectMode]);
 
   const updateMapData = useCallback((vessels: Vessel[]) => {
     const query = searchQueryRef.current.trim().toLowerCase();
@@ -274,7 +311,16 @@ export default function VesselMap({
         },
       });
 
+      map.on("click", (event) => {
+        if (isInspectModeRef.current) {
+          onSelectLocationRef.current(event.lngLat.lat, event.lngLat.lng);
+        }
+      });
+
       map.on("click", "vessels-layer", (event) => {
+        if (isInspectModeRef.current) {
+          return;
+        }
         const feature = event.features?.[0];
         if (!feature || !feature.properties) return;
 
@@ -286,11 +332,15 @@ export default function VesselMap({
       });
 
       map.on("mouseenter", "vessels-layer", () => {
-        map.getCanvas().style.cursor = "pointer";
+        if (!isInspectModeRef.current) {
+          map.getCanvas().style.cursor = "pointer";
+        }
       });
 
       map.on("mouseleave", "vessels-layer", () => {
-        map.getCanvas().style.cursor = "";
+        if (!isInspectModeRef.current) {
+          map.getCanvas().style.cursor = "";
+        }
       });
 
       loadVessels();

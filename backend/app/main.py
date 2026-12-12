@@ -1,9 +1,10 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from backend.app.ais_service import ais_service
-from backend.app.models import Vessel, VesselListResponse
+from backend.app.environmental_service import environmental_service
+from backend.app.models import EnvironmentResponse, Vessel, VesselListResponse
 from backend.app.storage import vessel_storage
 
 
@@ -67,3 +68,17 @@ def get_vessel(mmsi: int):
     if not v:
         raise HTTPException(status_code=404, detail=f"Vessel with MMSI {mmsi} not found")
     return Vessel(**v)
+
+
+@app.get("/api/v1/environment", response_model=EnvironmentResponse)
+async def get_environment(
+    lat: float = Query(..., description="Geographic latitude (-90 to 90)"),
+    lon: float = Query(..., description="Geographic longitude (-180 to 180)"),
+):
+    if not (-90.0 <= lat <= 90.0) or not (-180.0 <= lon <= 180.0):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid coordinates. Latitude must be between -90 and 90, longitude between -180 and 180.",
+        )
+    env_data = await environmental_service.get_environment(lat, lon)
+    return EnvironmentResponse(**env_data)
