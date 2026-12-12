@@ -1,4 +1,3 @@
-#UNDER ARBEID
 
 # Coastal Intelligence
 
