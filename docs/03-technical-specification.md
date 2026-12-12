@@ -149,3 +149,11 @@ The latest known vessel information is temporarily stored
 in memory.
 
 ![Vessel Storage](images/vessel-storage.png)
+
+### Multi-source Data Integration
+
+Coastal Intelligence is designed to combine vessel,
+weather and ocean data into a single interactive
+maritime dashboard.
+
+![Data Sources](images/coastal-intelligence-data-sources.png)
