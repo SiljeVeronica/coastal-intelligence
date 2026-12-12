@@ -1,7 +1,6 @@
-
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { FeatureCollection, Point } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -20,7 +19,17 @@ interface Vessel {
   imo: number | null;
 }
 
-function getVesselType(type: number | null): string {
+function getVesselGroup(type: number | null): string {
+  if (type === null) return "Other / Unknown";
+  if (type >= 70 && type <= 79) return "Cargo";
+  if (type >= 80 && type <= 89) return "Tanker";
+  if (type >= 60 && type <= 69) return "Passenger";
+  if (type === 30) return "Fishing";
+  if (type === 36 || type === 37) return "Sailing & Pleasure";
+  return "Other / Unknown";
+}
+
+function getVesselTypeDisplay(type: number | null): string {
   if (type === null) return "Unknown";
   if (type >= 70 && type <= 79) return "Cargo";
   if (type >= 80 && type <= 89) return "Tanker";
@@ -32,15 +41,134 @@ function getVesselType(type: number | null): string {
   return "Other";
 }
 
-export default function VesselMap() {
+function createArrowImage(): ImageData {
+  const size = 24;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "black";
+    ctx.beginPath();
+    ctx.moveTo(size / 2, 2);
+    ctx.lineTo(size - 4, size - 4);
+    ctx.lineTo(size / 2, size - 8);
+    ctx.lineTo(4, size - 4);
+    ctx.closePath();
+    ctx.fill();
+  }
+  return ctx!.getImageData(0, 0, size, size);
+}
+
+function createDotImage(): ImageData {
+  const size = 20;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "black";
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, 6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return ctx!.getImageData(0, 0, size, size);
+}
+
+interface VesselMapProps {
+  searchQuery: string;
+  selectedCategories: string[];
+  onDataLoaded: (vessels: Vessel[], filteredCount: number) => void;
+}
+
+export default function VesselMap({
+  searchQuery,
+  selectedCategories,
+  onDataLoaded,
+}: VesselMapProps) {
   const mapContainer = useRef<HTMLDivElement>(null);
-
-  const [selectedVessel, setSelectedVessel] =
-    useState<Vessel | null>(null);
-
-  const [vesselCount, setVesselCount] = useState(0);
-
+  const [selectedVessel, setSelectedVessel] = useState<Vessel | null>(null);
   const vesselsRef = useRef<Vessel[]>([]);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+
+  const searchQueryRef = useRef(searchQuery);
+  const selectedCategoriesRef = useRef(selectedCategories);
+  const onDataLoadedRef = useRef(onDataLoaded);
+
+  useEffect(() => {
+    searchQueryRef.current = searchQuery;
+    selectedCategoriesRef.current = selectedCategories;
+    onDataLoadedRef.current = onDataLoaded;
+  }, [searchQuery, selectedCategories, onDataLoaded]);
+
+  const updateMapData = useCallback((vessels: Vessel[]) => {
+    const query = searchQueryRef.current.trim().toLowerCase();
+    const categories = selectedCategoriesRef.current;
+    
+    const filtered = vessels.filter((v) => {
+      if (query !== "") {
+        const nameMatch = v.name ? v.name.toLowerCase().includes(query) : false;
+        const mmsiMatch = v.mmsi.toString().includes(query);
+        if (!nameMatch && !mmsiMatch) return false;
+      }
+
+      if (categories.length > 0) {
+        const group = getVesselGroup(v.vessel_type);
+        if (!categories.includes(group)) return false;
+      }
+
+      return true;
+    });
+
+    onDataLoadedRef.current(vessels, filtered.length);
+
+    const geojson: FeatureCollection<Point> = {
+      type: "FeatureCollection",
+      features: filtered
+        .filter(
+          (v): v is Vessel & { latitude: number; longitude: number } =>
+            v.latitude !== null && v.longitude !== null
+        )
+        .map((v) => {
+          const direction =
+            v.heading !== null && v.heading <= 359
+              ? v.heading
+              : v.course !== null
+              ? v.course
+              : null;
+          const hasDirection = direction !== null;
+          const rotation = direction !== null ? direction : 0;
+          const aisGroup = getVesselGroup(v.vessel_type);
+
+          return {
+            type: "Feature" as const,
+            geometry: {
+              type: "Point" as const,
+              coordinates: [v.longitude, v.latitude],
+            },
+            properties: {
+              mmsi: v.mmsi,
+              name: v.name,
+              speed: v.speed,
+              course: v.course,
+              heading: v.heading,
+              aisGroup,
+              hasDirection,
+              rotation,
+            },
+          };
+        }),
+    };
+
+    if (mapRef.current) {
+      const source = mapRef.current.getSource("vessels") as maplibregl.GeoJSONSource;
+      source?.setData(geojson);
+    }
+  }, []);
+
+  useEffect(() => {
+    updateMapData(vesselsRef.current);
+  }, [searchQuery, selectedCategories, updateMapData]);
 
   useEffect(() => {
     if (!mapContainer.current) return;
@@ -54,76 +182,34 @@ export default function VesselMap() {
       zoom: 5,
     });
 
-    map.addControl(
-      new maplibregl.NavigationControl(),
-      "top-right"
-    );
+    mapRef.current = map;
+
+    map.addControl(new maplibregl.NavigationControl(), "top-right");
 
     let interval: ReturnType<typeof setInterval>;
     const controller = new AbortController();
 
     async function loadVessels() {
       try {
-        const response = await fetch(
-          "http://localhost:8000/api/v1/vessels",
-          { signal: controller.signal }
-        );
+        const response = await fetch("http://localhost:8000/api/v1/vessels", {
+          signal: controller.signal,
+        });
 
         if (!response.ok) {
           throw new Error("Failed to fetch vessels");
         }
 
-        const data: { vessels: Vessel[] } =
-          await response.json();
+        const data: { vessels: Vessel[] } = await response.json();
 
         if (controller.signal.aborted) return;
 
         vesselsRef.current = data.vessels;
-
-        const geojson: FeatureCollection<Point> = {
-          type: "FeatureCollection",
-          features: data.vessels
-            .filter(
-              (v): v is Vessel & {
-                latitude: number;
-                longitude: number;
-              } =>
-                v.latitude !== null &&
-                v.longitude !== null
-            )
-            .map((v) => ({
-              type: "Feature",
-              geometry: {
-                type: "Point",
-                coordinates: [v.longitude, v.latitude],
-              },
-              properties: {
-                mmsi: v.mmsi,
-                name: v.name,
-                speed: v.speed,
-                course: v.course,
-                heading: v.heading,
-              },
-            })),
-        };
-
-        setVesselCount(geojson.features.length);
+        updateMapData(data.vessels);
 
         setSelectedVessel((previous) => {
           if (!previous) return null;
-
-          return (
-            data.vessels.find(
-              (v) => v.mmsi === previous.mmsi
-            ) ?? null
-          );
+          return data.vessels.find((v) => v.mmsi === previous.mmsi) ?? null;
         });
-
-        const source = map.getSource(
-          "vessels"
-        ) as maplibregl.GeoJSONSource;
-
-        source?.setData(geojson);
       } catch (error) {
         if (!controller.signal.aborted) {
           console.error("Error loading vessels:", error);
@@ -132,6 +218,9 @@ export default function VesselMap() {
     }
 
     map.on("load", () => {
+      map.addImage("vessel-arrow", createArrowImage(), { sdf: true });
+      map.addImage("vessel-dot", createDotImage(), { sdf: true });
+
       map.addSource("vessels", {
         type: "geojson",
         data: {
@@ -142,27 +231,55 @@ export default function VesselMap() {
 
       map.addLayer({
         id: "vessels-layer",
-        type: "circle",
+        type: "symbol",
         source: "vessels",
+        layout: {
+          "icon-image": [
+            "case",
+            ["==", ["get", "hasDirection"], true],
+            "vessel-arrow",
+            "vessel-dot",
+          ],
+          "icon-rotate": ["get", "rotation"],
+          "icon-rotation-alignment": "map",
+          "icon-allow-overlap": true,
+          "icon-size": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            3,
+            0.6,
+            10,
+            0.9,
+            16,
+            1.4,
+          ],
+        },
         paint: {
-          "circle-radius": 5,
-          "circle-color": "#14b8a6",
-          "circle-stroke-width": 1,
-          "circle-stroke-color": "#0f766e",
+          "icon-color": [
+            "match",
+            ["get", "aisGroup"],
+            "Cargo",
+            "#2dd4bf",
+            "Tanker",
+            "#fb923c",
+            "Passenger",
+            "#60a5fa",
+            "Fishing",
+            "#facc15",
+            "Sailing & Pleasure",
+            "#c084fc",
+            "#94a3b8",
+          ],
         },
       });
 
       map.on("click", "vessels-layer", (event) => {
         const feature = event.features?.[0];
-
-        if (!feature) return;
+        if (!feature || !feature.properties) return;
 
         const mmsi = Number(feature.properties.mmsi);
-
-        const vessel = vesselsRef.current.find(
-          (v) => v.mmsi === mmsi
-        );
-
+        const vessel = vesselsRef.current.find((v) => v.mmsi === mmsi);
         if (vessel) {
           setSelectedVessel(vessel);
         }
@@ -185,40 +302,24 @@ export default function VesselMap() {
       clearInterval(interval);
       controller.abort();
       map.remove();
+      mapRef.current = null;
     };
-  }, []);
+  }, [updateMapData]);
 
   return (
     <div className="relative h-full w-full">
-
-      <div
-        ref={mapContainer}
-        className="h-full w-full"
-      />
-
-      {/* Vessel counter */}
-      <div className="absolute left-4 top-4 rounded-lg border border-slate-700 bg-[#0b1623] px-5 py-3 shadow-lg">
-        <p className="text-xs uppercase tracking-wider text-slate-400">
-          Mapped vessels
-        </p>
-
-        <p className="text-2xl font-semibold text-teal-400">
-          {vesselCount.toLocaleString("en-US")}
-        </p>
-      </div>
+      <div ref={mapContainer} className="h-full w-full" />
 
       {/* Selected vessel panel */}
       {selectedVessel && (
-        <div className="absolute bottom-8 right-4 w-80 max-w-[calc(100%-2rem)] rounded-xl border border-slate-700 bg-[#0b1623] p-5 text-white shadow-xl">
-
-          <div className="mb-5 flex items-start justify-between">
+        <div className="absolute bottom-6 right-6 w-80 max-w-[calc(100%-2rem)] rounded-xl border border-slate-700 bg-[#0b1623] p-5 text-white shadow-xl">
+          <div className="mb-4 flex items-start justify-between">
             <div>
               <h2 className="text-lg font-semibold">
                 {selectedVessel.name || "Unknown vessel"}
               </h2>
-
               <p className="text-sm text-teal-400">
-                {getVesselType(selectedVessel.vessel_type)}
+                {getVesselTypeDisplay(selectedVessel.vessel_type)}
               </p>
             </div>
 
@@ -231,12 +332,10 @@ export default function VesselMap() {
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-4 border-y border-slate-700 py-4">
+          <div className="grid grid-cols-2 gap-4 border-y border-slate-700 py-3">
             <div>
-              <p className="text-xs text-slate-400">
-                Speed
-              </p>
-              <p className="text-xl font-semibold text-teal-400">
+              <p className="text-xs text-slate-400">Speed</p>
+              <p className="text-lg font-semibold text-teal-400">
                 {selectedVessel.speed !== null
                   ? `${selectedVessel.speed} kn`
                   : "N/A"}
@@ -244,10 +343,8 @@ export default function VesselMap() {
             </div>
 
             <div>
-              <p className="text-xs text-slate-400">
-                Course
-              </p>
-              <p className="text-xl font-semibold">
+              <p className="text-xs text-slate-400">Course</p>
+              <p className="text-lg font-semibold">
                 {selectedVessel.course !== null
                   ? `${selectedVessel.course}°`
                   : "N/A"}
@@ -255,34 +352,26 @@ export default function VesselMap() {
             </div>
 
             <div>
-              <p className="text-xs text-slate-400">
-                MMSI
-              </p>
-              <p className="text-sm">
-                {selectedVessel.mmsi}
-              </p>
+              <p className="text-xs text-slate-400">MMSI</p>
+              <p className="text-sm">{selectedVessel.mmsi}</p>
             </div>
 
             <div>
-              <p className="text-xs text-slate-400">
-                Callsign
-              </p>
+              <p className="text-xs text-slate-400">Callsign</p>
               <p className="text-sm">
                 {selectedVessel.callsign || "N/A"}
               </p>
             </div>
 
             <div className="col-span-2">
-              <p className="text-xs text-slate-400">
-                Destination
-              </p>
+              <p className="text-xs text-slate-400">Destination</p>
               <p className="text-sm">
                 {selectedVessel.destination || "N/A"}
               </p>
             </div>
           </div>
 
-          <p className="mt-4 text-xs text-slate-500">
+          <p className="mt-3 text-xs text-slate-500">
             Source: Kystverket AIS
           </p>
         </div>
