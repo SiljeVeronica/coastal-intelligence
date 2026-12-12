@@ -138,3 +138,14 @@ The proposed architecture will be refined during implementation.
 - https://nextjs.org/docs
 - https://maplibre.org/maplibre-gl-js/docs/
 - [Data Sources](02-data-sources.md)
+
+### Vessel Storage
+
+When new vessel data is received, the system checks whether
+the vessel is already registered. Existing vessels are updated,
+while new vessels are added to the system.
+
+The latest known vessel information is temporarily stored
+in memory.
+
+![Vessel Storage](images/vessel-storage.png)
