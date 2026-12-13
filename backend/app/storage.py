@@ -165,7 +165,7 @@ class VesselStorage:
     def stop_periodic_cleanup(self) -> None:
         self.stop_background_worker()
 
-    def _get_or_create_vessel_unlocked(self, mmsi: int) -> dict[str, Any]:
+    def _get_or_create_vessel_unlocked(self, mmsi: int, source: str = "Kystverket AIS") -> dict[str, Any]:
         if mmsi not in self._vessels:
             self._vessels[mmsi] = {
                 "mmsi": mmsi,
@@ -183,7 +183,7 @@ class VesselStorage:
                 "updated_at": None,
                 "position_updated_at": None,
                 "static_updated_at": None,
-                "source": "Kystverket AIS",
+                "source": source,
             }
         return self._vessels[mmsi]
 
@@ -195,13 +195,17 @@ class VesselStorage:
         speed: Optional[float],
         course: Optional[float],
         heading: Optional[int],
+        source: Optional[str] = None,
     ) -> None:
         now = datetime.now(timezone.utc)
         with self._lock:
-            v = self._get_or_create_vessel_unlocked(mmsi)
+            v_source = source if source is not None else "Kystverket AIS"
+            v = self._get_or_create_vessel_unlocked(mmsi, source=v_source)
             
-            # If incoming live update, clear cached tag from source if present
-            if v.get("source") and "(Cached)" in v["source"]:
+            # If incoming live update, update source if provided, or clear cached tag from source if present
+            if source is not None:
+                v["source"] = source
+            elif v.get("source") and "(Cached)" in v["source"]:
                 v["source"] = "Kystverket AIS"
 
             if latitude is not None and longitude is not None:
@@ -229,12 +233,16 @@ class VesselStorage:
         vessel_type: Optional[int] = None,
         destination: Optional[str] = None,
         draught: Optional[float] = None,
+        source: Optional[str] = None,
     ) -> None:
         now = datetime.now(timezone.utc)
         with self._lock:
-            v = self._get_or_create_vessel_unlocked(mmsi)
+            v_source = source if source is not None else "Kystverket AIS"
+            v = self._get_or_create_vessel_unlocked(mmsi, source=v_source)
 
-            if v.get("source") and "(Cached)" in v["source"]:
+            if source is not None:
+                v["source"] = source
+            elif v.get("source") and "(Cached)" in v["source"]:
                 v["source"] = "Kystverket AIS"
 
             if name:
