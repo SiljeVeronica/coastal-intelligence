@@ -15,6 +15,14 @@ Currently in early development.
 
 The project is being developed incrementally, with an emphasis on software architecture, data integration, reliability and maintainability.
 
+## Live Demo
+
+[Explore Coastal Intelligence](https://coastal-intelligence-gamma.vercel.app/)
+
+The application is currently in active development. The live MVP integrates real-time AIS vessel tracking, environmental forecasts, interactive maritime maps and customizable areas of interest.
+
+**Note:** The backend is hosted on Render's free tier, so initial loading may take longer after periods of inactivity.
+
 ## Planned Features
 
 - Interactive geographic maps
