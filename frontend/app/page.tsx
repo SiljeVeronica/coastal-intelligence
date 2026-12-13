@@ -7,6 +7,8 @@ import Sidebar from "../components/Sidebar";
 import VesselMap from "../components/VesselMap";
 import { SavedArea, SavedAreaBounds } from "../types/savedArea";
 
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
 interface Vessel {
   mmsi: number;
   name: string | null;
@@ -259,9 +261,8 @@ export default function Home() {
       setEnvironmentError(null);
 
       try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
         const res = await fetch(
-          `${apiUrl}/api/v1/environment?lat=${selectedLocation!.lat}&lon=${selectedLocation!.lon}`,
+          `${API_URL}/api/v1/environment?lat=${selectedLocation!.lat}&lon=${selectedLocation!.lon}`,
           { signal: controller.signal }
         );
 
@@ -293,8 +294,7 @@ export default function Home() {
   useEffect(() => {
     async function checkHealth() {
       try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-        const res = await fetch(`${apiUrl}/health`);
+        const res = await fetch(`${API_URL}/health`);
         if (res.ok) {
           const data = await res.json();
           setIsConnected(Boolean(data.ais_connected));
