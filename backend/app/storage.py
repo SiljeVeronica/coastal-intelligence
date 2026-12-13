@@ -1,32 +1,169 @@
 from datetime import datetime, timezone
+import os
+import sqlite3
 import threading
 from typing import Any, Optional
 
 
 class VesselStorage:
-    def __init__(self, stale_threshold_seconds: int = 7200):
+    def __init__(self, db_path: str = "backend/vessels.db", stale_threshold_seconds: int = 7200):
         self._lock = threading.Lock()
+        self._db_path = db_path
         self._vessels: dict[int, dict[str, Any]] = {}
+        self._dirty_mmsis: set[int] = set()
         self.stale_threshold_seconds = stale_threshold_seconds
-        self._stop_cleanup = threading.Event()
-        self._cleanup_thread: Optional[threading.Thread] = None
-        self.start_periodic_cleanup()
+        
+        self._stop_event = threading.Event()
+        self._background_thread: Optional[threading.Thread] = None
+
+        os.makedirs(os.path.dirname(os.path.abspath(db_path)), exist_ok=True)
+        self._init_db()
+        self._load_from_db()
+        self.start_background_worker()
+
+    def _get_connection(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self._db_path, timeout=30.0)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def _init_db(self) -> None:
+        with self._get_connection() as conn:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS vessels (
+                    mmsi INTEGER PRIMARY KEY,
+                    name TEXT,
+                    latitude REAL,
+                    longitude REAL,
+                    speed REAL,
+                    course REAL,
+                    heading INTEGER,
+                    vessel_type INTEGER,
+                    callsign TEXT,
+                    imo INTEGER,
+                    destination TEXT,
+                    draught REAL,
+                    updated_at TEXT,
+                    position_updated_at TEXT,
+                    static_updated_at TEXT,
+                    source TEXT
+                )
+            """)
+            conn.commit()
+
+    def _load_from_db(self) -> None:
+        now = datetime.now(timezone.utc).timestamp()
+        with self._lock, self._get_connection() as conn:
+            cursor = conn.execute("SELECT * FROM vessels")
+            for row in cursor:
+                d = dict(row)
+                # Parse datetime fields
+                for dt_field in ("updated_at", "position_updated_at", "static_updated_at"):
+                    if d.get(dt_field):
+                        try:
+                            d[dt_field] = datetime.fromisoformat(d[dt_field])
+                        except Exception:
+                            d[dt_field] = None
+                    else:
+                        d[dt_field] = None
+
+                # Check stale threshold on load
+                updated = d.get("updated_at")
+                is_stale = False
+                if updated:
+                    if (now - updated.timestamp()) > self.stale_threshold_seconds:
+                        is_stale = True
+                else:
+                    is_stale = True
+
+                if not is_stale:
+                    mmsi = d["mmsi"]
+                    # Distinguish cached position source
+                    base_source = d.get("source") or "Kystverket AIS"
+                    if "(Cached)" not in base_source:
+                        d["source"] = f"{base_source} (Cached)"
+                    self._vessels[mmsi] = d
+
+            # Clean up stale records from DB as well
+            self._cleanup_stale_unlocked_db(conn, now)
+
+    def _cleanup_stale_unlocked_db(self, conn: sqlite3.Connection, now: float) -> None:
+        stale_threshold = self.stale_threshold_seconds
+        conn.execute("""
+            DELETE FROM vessels 
+            WHERE updated_at IS NULL 
+               OR (julianday('now') - julianday(updated_at)) * 86400 > ?
+        """, (stale_threshold,))
+        conn.commit()
+
+    def start_background_worker(self) -> None:
+        if self._background_thread and self._background_thread.is_alive():
+            return
+        self._stop_event.clear()
+
+        def worker_loop():
+            while not self._stop_event.wait(5.0):  # flush dirty records every 5s and check cleanup
+                self.flush()
+                with self._lock:
+                    now = datetime.now(timezone.utc).timestamp()
+                    self._cleanup_stale_unlocked(now)
+
+        self._background_thread = threading.Thread(target=worker_loop, daemon=True)
+        self._background_thread.start()
+
+    def stop_background_worker(self) -> None:
+        self._stop_event.set()
+        self.flush()
+        if self._background_thread and self._background_thread.is_alive():
+            self._background_thread.join(timeout=2.0)
+
+    def flush(self) -> None:
+        with self._lock:
+            if not self._dirty_mmsis:
+                return
+            mmsis_to_save = list(self._dirty_mmsis)
+            self._dirty_mmsis.clear()
+            vessels_snapshot = [dict(self._vessels[m]) for m in mmsis_to_save if m in self._vessels]
+
+        if not vessels_snapshot:
+            return
+
+        try:
+            with self._get_connection() as conn:
+                for v in vessels_snapshot:
+                    conn.execute("""
+                        INSERT OR REPLACE INTO vessels 
+                        (mmsi, name, latitude, longitude, speed, course, heading, vessel_type, callsign, imo, destination, draught, updated_at, position_updated_at, static_updated_at, source)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (
+                        v.get("mmsi"),
+                        v.get("name"),
+                        v.get("latitude"),
+                        v.get("longitude"),
+                        v.get("speed"),
+                        v.get("course"),
+                        v.get("heading"),
+                        v.get("vessel_type"),
+                        v.get("callsign"),
+                        v.get("imo"),
+                        v.get("destination"),
+                        v.get("draught"),
+                        v.get("updated_at").isoformat() if v.get("updated_at") else None,
+                        v.get("position_updated_at").isoformat() if v.get("position_updated_at") else None,
+                        v.get("static_updated_at").isoformat() if v.get("static_updated_at") else None,
+                        v.get("source"),
+                    ))
+                conn.commit()
+        except Exception as e:
+            # Re-add to dirty set on failure
+            with self._lock:
+                self._dirty_mmsis.update(mmsis_to_save)
 
     def start_periodic_cleanup(self) -> None:
-        if self._cleanup_thread and self._cleanup_thread.is_alive():
-            return
-        self._stop_cleanup.clear()
-        def cleanup_loop():
-            while not self._stop_cleanup.wait(300.0):  # run every 5 minutes
-                with self._lock:
-                    self._cleanup_stale_unlocked()
-        self._cleanup_thread = threading.Thread(target=cleanup_loop, daemon=True)
-        self._cleanup_thread.start()
+        # Handled by background worker
+        pass
 
     def stop_periodic_cleanup(self) -> None:
-        self._stop_cleanup.set()
-        if self._cleanup_thread and self._cleanup_thread.is_alive():
-            self._cleanup_thread.join(timeout=1.0)
+        self.stop_background_worker()
 
     def _get_or_create_vessel_unlocked(self, mmsi: int) -> dict[str, Any]:
         if mmsi not in self._vessels:
@@ -63,7 +200,10 @@ class VesselStorage:
         with self._lock:
             v = self._get_or_create_vessel_unlocked(mmsi)
             
-            # Only update coordinates and position_updated_at when both are valid and within range
+            # If incoming live update, clear cached tag from source if present
+            if v.get("source") and "(Cached)" in v["source"]:
+                v["source"] = "Kystverket AIS"
+
             if latitude is not None and longitude is not None:
                 if -90.0 <= latitude <= 90.0 and -180.0 <= longitude <= 180.0:
                     v["latitude"] = latitude
@@ -78,6 +218,7 @@ class VesselStorage:
                 v["heading"] = heading
 
             v["updated_at"] = now
+            self._dirty_mmsis.add(mmsi)
 
     def upsert_static(
         self,
@@ -92,6 +233,9 @@ class VesselStorage:
         now = datetime.now(timezone.utc)
         with self._lock:
             v = self._get_or_create_vessel_unlocked(mmsi)
+
+            if v.get("source") and "(Cached)" in v["source"]:
+                v["source"] = "Kystverket AIS"
 
             if name:
                 cleaned_name = name.strip().replace("@", "").strip()
@@ -113,10 +257,12 @@ class VesselStorage:
 
             v["static_updated_at"] = now
             v["updated_at"] = now
+            self._dirty_mmsis.add(mmsi)
 
     def get_vessel(self, mmsi: int) -> Optional[dict[str, Any]]:
         with self._lock:
-            self._cleanup_stale_unlocked()
+            now = datetime.now(timezone.utc).timestamp()
+            self._cleanup_stale_unlocked(now)
             v = self._vessels.get(mmsi)
             if v:
                 return dict(v)
@@ -124,11 +270,11 @@ class VesselStorage:
 
     def get_all_vessels(self) -> list[dict[str, Any]]:
         with self._lock:
-            self._cleanup_stale_unlocked()
+            now = datetime.now(timezone.utc).timestamp()
+            self._cleanup_stale_unlocked(now)
             return [dict(v) for v in self._vessels.values()]
 
-    def _cleanup_stale_unlocked(self) -> None:
-        now = datetime.now(timezone.utc).timestamp()
+    def _cleanup_stale_unlocked(self, now: float) -> None:
         stale_keys = []
         for mmsi, v in self._vessels.items():
             updated = v.get("updated_at")
@@ -140,6 +286,13 @@ class VesselStorage:
                 stale_keys.append(mmsi)
         for k in stale_keys:
             del self._vessels[k]
+            # Also remove from DB if present
+            try:
+                with self._get_connection() as conn:
+                    conn.execute("DELETE FROM vessels WHERE mmsi = ?", (k,))
+                    conn.commit()
+            except Exception:
+                pass
 
 
 # Global storage instance

@@ -17,6 +17,7 @@ interface Vessel {
   destination: string | null;
   callsign: string | null;
   imo: number | null;
+  source?: string | null;
 }
 
 function getVesselGroup(type: number | null): string {
@@ -78,7 +79,7 @@ function createDotImage(): ImageData {
 interface VesselMapProps {
   searchQuery: string;
   selectedCategories: string[];
-  onDataLoaded: (vessels: Vessel[], filteredCount: number) => void;
+  onDataLoaded: (globalVessels: Vessel[], filteredCount: number, viewportVessels: Vessel[]) => void;
   isInspectMode: boolean;
   selectedLocation: { lat: number; lon: number } | null;
   onSelectLocation: (lat: number, lon: number) => void;
@@ -101,6 +102,7 @@ export default function VesselMap({
   const vesselsRef = useRef<Vessel[]>([]);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
+  const lastGeoJsonSigRef = useRef<string>("");
 
   const searchQueryRef = useRef(searchQuery);
   const selectedCategoriesRef = useRef(selectedCategories);
@@ -185,7 +187,7 @@ export default function VesselMap({
       return true;
     });
 
-    onDataLoadedRef.current(vessels, filtered.length);
+    onDataLoadedRef.current(vessels, filtered.length, vessels);
 
     const geojson: FeatureCollection<Point> = {
       type: "FeatureCollection",
@@ -225,6 +227,13 @@ export default function VesselMap({
         }),
     };
 
+    // Avoid unnecessary GeoJSON updates if signature is identical
+    const sig = JSON.stringify(geojson.features.map(f => [f.properties?.mmsi, f.geometry.coordinates, f.properties?.rotation]));
+    if (sig === lastGeoJsonSigRef.current) {
+      return;
+    }
+    lastGeoJsonSigRef.current = sig;
+
     if (mapRef.current) {
       const source = mapRef.current.getSource("vessels") as maplibregl.GeoJSONSource;
       source?.setData(geojson);
@@ -252,12 +261,36 @@ export default function VesselMap({
     map.addControl(new maplibregl.NavigationControl(), "top-right");
 
     let interval: ReturnType<typeof setInterval>;
-    const controller = new AbortController();
+    let fetchController: AbortController | null = null;
+    let isFetching = false;
 
     async function loadVessels() {
+      if (isFetching) return;
+      isFetching = true;
+
+      if (fetchController) {
+        fetchController.abort();
+      }
+      fetchController = new AbortController();
+
       try {
-        const response = await fetch("http://localhost:8000/api/v1/vessels", {
-          signal: controller.signal,
+        let url = "http://localhost:8000/api/v1/vessels";
+        const query = searchQueryRef.current.trim().toLowerCase();
+        
+        // If no search query, fetch using current viewport bounding box (BBOX optimization)
+        if (!query && mapRef.current) {
+          try {
+            const bounds = mapRef.current.getBounds();
+            const sw = bounds.getSouthWest();
+            const ne = bounds.getNorthEast();
+            url += `?min_lat=${sw.lat}&max_lat=${ne.lat}&min_lon=${sw.lng}&max_lon=${ne.lng}`;
+          } catch (e) {
+            // fallback to all vessels
+          }
+        }
+
+        const response = await fetch(url, {
+          signal: fetchController.signal,
         });
 
         if (!response.ok) {
@@ -266,7 +299,7 @@ export default function VesselMap({
 
         const data: { vessels: Vessel[] } = await response.json();
 
-        if (controller.signal.aborted) return;
+        if (fetchController.signal.aborted) return;
 
         vesselsRef.current = data.vessels;
         updateMapData(data.vessels);
@@ -276,9 +309,11 @@ export default function VesselMap({
           return data.vessels.find((v) => v.mmsi === previous.mmsi) ?? null;
         });
       } catch (error) {
-        if (!controller.signal.aborted) {
+        if (!fetchController?.signal.aborted) {
           console.error("Error loading vessels:", error);
         }
+      } finally {
+        isFetching = false;
       }
     }
 
@@ -416,6 +451,17 @@ export default function VesselMap({
         }
       });
 
+      // Debounced viewport move/zoom fetching (300ms)
+      let moveTimeout: ReturnType<typeof setTimeout>;
+      map.on("moveend", () => {
+        clearTimeout(moveTimeout);
+        moveTimeout = setTimeout(() => {
+          if (!searchQueryRef.current.trim()) {
+            loadVessels();
+          }
+        }, 300);
+      });
+
       loadVessels();
 
       interval = setInterval(loadVessels, 10000);
@@ -423,11 +469,15 @@ export default function VesselMap({
 
     return () => {
       clearInterval(interval);
-      controller.abort();
+      if (fetchController) {
+        fetchController.abort();
+      }
       map.remove();
       mapRef.current = null;
     };
   }, [updateMapData]);
+
+  const isCached = selectedVessel?.source && selectedVessel.source.includes("(Cached)");
 
   return (
     <div className="relative h-full w-full">
@@ -438,9 +488,16 @@ export default function VesselMap({
         <div className="absolute bottom-6 right-6 w-80 max-w-[calc(100%-2rem)] rounded-xl border border-slate-700 bg-[#0b1623] p-5 text-white shadow-xl">
           <div className="mb-4 flex items-start justify-between">
             <div>
-              <h2 className="text-lg font-semibold">
-                {selectedVessel.name || "Unknown vessel"}
-              </h2>
+              <div className="flex items-center space-x-2">
+                <h2 className="text-lg font-semibold">
+                  {selectedVessel.name || "Unknown vessel"}
+                </h2>
+                {isCached && (
+                  <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-300 border border-amber-500/30">
+                    Cached
+                  </span>
+                )}
+              </div>
               <p className="text-sm text-teal-400">
                 {getVesselTypeDisplay(selectedVessel.vessel_type)}
               </p>
@@ -495,7 +552,7 @@ export default function VesselMap({
           </div>
 
           <p className="mt-3 text-xs text-slate-500">
-            Source: Kystverket AIS
+            Source: {selectedVessel.source || "Kystverket AIS"}
           </p>
         </div>
       )}

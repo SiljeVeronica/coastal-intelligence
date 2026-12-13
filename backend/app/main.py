@@ -1,7 +1,9 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from typing import Optional
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from backend.app.ais_service import ais_service
 from backend.app.environmental_service import environmental_service
 from backend.app.models import EnvironmentResponse, Vessel, VesselListResponse
@@ -34,6 +36,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+
 
 @app.get("/")
 def root():
@@ -52,9 +56,24 @@ def health():
 
 
 @app.get("/api/v1/vessels", response_model=VesselListResponse)
-def get_vessels():
+def get_vessels(
+    min_lat: Optional[float] = Query(None, description="Minimum latitude"),
+    max_lat: Optional[float] = Query(None, description="Maximum latitude"),
+    min_lon: Optional[float] = Query(None, description="Minimum longitude"),
+    max_lon: Optional[float] = Query(None, description="Maximum longitude"),
+):
     raw_vessels = vessel_storage.get_all_vessels()
-    validated_vessels = [Vessel(**v) for v in raw_vessels]
+    has_bbox = min_lat is not None and max_lat is not None and min_lon is not None and max_lon is not None
+
+    validated_vessels = []
+    for v in raw_vessels:
+        lat = v.get("latitude")
+        lon = v.get("longitude")
+        if has_bbox and lat is not None and lon is not None:
+            if not (min_lat <= lat <= max_lat and min_lon <= lon <= max_lon):
+                continue
+        validated_vessels.append(Vessel(**v))
+
     return VesselListResponse(
         count=len(validated_vessels),
         vessels=validated_vessels,

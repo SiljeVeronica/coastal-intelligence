@@ -41,6 +41,7 @@ export default function Home() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [allVessels, setAllVessels] = useState<Vessel[]>([]);
+  const [viewportVessels, setViewportVessels] = useState<Vessel[]>([]);
   const [filteredCount, setFilteredCount] = useState(0);
   const [isConnected, setIsConnected] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
@@ -71,9 +72,10 @@ export default function Home() {
     setSelectedCategories([]);
   };
 
-  const handleDataLoaded = (vessels: Vessel[], count: number) => {
-    setAllVessels(vessels);
+  const handleDataLoaded = (globalVessels: Vessel[], count: number, viewportVessels: Vessel[]) => {
+    setAllVessels(globalVessels);
     setFilteredCount(count);
+    setViewportVessels(viewportVessels);
     setLastUpdated(new Date().toISOString());
   };
 
@@ -164,7 +166,11 @@ export default function Home() {
         vesselCount={allVessels.length}
       />
 
-      <Statistics vessels={allVessels} />
+      <Statistics
+        globalVessels={allVessels}
+        viewportVessels={viewportVessels}
+        filteredCount={filteredCount}
+      />
 
       <div className="flex min-h-0 flex-1">
         <Sidebar

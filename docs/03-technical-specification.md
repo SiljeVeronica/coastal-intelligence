@@ -157,3 +157,35 @@ weather and ocean data into a single interactive
 maritime dashboard.
 
 ![Data Sources](images/coastal-intelligence-data-sources.png)
+
+## Performance Optimization
+
+### Identified Problems
+
+- Vessel data was lost whenever the backend restarted.
+- Initial loading depended on incoming live AIS messages.
+- The frontend fetched all vessels regardless of the visible map area.
+- Repeated map updates caused unnecessary processing.
+
+### Implemented Improvements
+
+| Improvement | Benefit |
+|---|---|
+| SQLite persistence | Retains last-known vessel data across restarts |
+| Viewport filtering (BBOX) | Retrieves vessels relevant to the visible map area |
+| GZip compression | Reduces API response size |
+| GeoJSON update optimization | Avoids redundant map updates |
+| Request debouncing | Reduces unnecessary API requests |
+| Request cancellation | Prevents outdated and overlapping requests |
+| Cached data indicators | Distinguishes cached positions from live data |
+
+### Results
+
+- Faster initial vessel loading.
+- Improved map responsiveness.
+- More efficient data transfer.
+- Improved resilience across backend restarts.
+
+Backend tests and the frontend production build passed.
+Initial manual testing indicated improved loading performance.
+Further benchmarking is required to quantify the improvements.
