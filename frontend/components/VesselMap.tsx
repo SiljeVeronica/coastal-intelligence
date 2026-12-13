@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { FeatureCollection, Point } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { SavedArea, SavedAreaBounds } from "../types/savedArea";
 
 interface Vessel {
   mmsi: number;
@@ -85,6 +86,14 @@ interface VesselMapProps {
   onSelectLocation: (lat: number, lon: number) => void;
   showSymbols: boolean;
   showHeatmap: boolean;
+  savedAreas: SavedArea[];
+  selectedAreaId: string | null;
+  isDrawingArea: boolean;
+  drawingStep: "idle" | "corner1" | "corner2" | "naming";
+  drawingCorner1: { lat: number; lon: number } | null;
+  draftBounds: SavedAreaBounds | null;
+  onMapClickDraw: (lat: number, lon: number) => void;
+  onSelectArea: (areaId: string) => void;
 }
 
 export default function VesselMap({
@@ -96,6 +105,14 @@ export default function VesselMap({
   onSelectLocation,
   showSymbols,
   showHeatmap,
+  savedAreas,
+  selectedAreaId,
+  isDrawingArea,
+  drawingStep,
+  drawingCorner1,
+  draftBounds,
+  onMapClickDraw,
+  onSelectArea,
 }: VesselMapProps) {
   const mapContainer = useRef<HTMLDivElement>(null);
   const [selectedVessel, setSelectedVessel] = useState<Vessel | null>(null);
@@ -111,6 +128,9 @@ export default function VesselMap({
   const onSelectLocationRef = useRef(onSelectLocation);
   const showSymbolsRef = useRef(showSymbols);
   const showHeatmapRef = useRef(showHeatmap);
+  const isDrawingAreaRef = useRef(isDrawingArea);
+  const onMapClickDrawRef = useRef(onMapClickDraw);
+  const onSelectAreaRef = useRef(onSelectArea);
 
   useEffect(() => {
     searchQueryRef.current = searchQuery;
@@ -120,7 +140,21 @@ export default function VesselMap({
     onSelectLocationRef.current = onSelectLocation;
     showSymbolsRef.current = showSymbols;
     showHeatmapRef.current = showHeatmap;
-  }, [searchQuery, selectedCategories, onDataLoaded, isInspectMode, onSelectLocation, showSymbols, showHeatmap]);
+    isDrawingAreaRef.current = isDrawingArea;
+    onMapClickDrawRef.current = onMapClickDraw;
+    onSelectAreaRef.current = onSelectArea;
+  }, [
+    searchQuery,
+    selectedCategories,
+    onDataLoaded,
+    isInspectMode,
+    onSelectLocation,
+    showSymbols,
+    showHeatmap,
+    isDrawingArea,
+    onMapClickDraw,
+    onSelectArea,
+  ]);
 
   // Toggle symbols layer visibility
   useEffect(() => {
@@ -161,12 +195,110 @@ export default function VesselMap({
     }
   }, [selectedLocation]);
 
-  // Manage cursor style when inspect mode changes
+  // Manage cursor style when inspect mode or drawing mode changes
   useEffect(() => {
     if (!mapRef.current) return;
     const canvas = mapRef.current.getCanvas();
-    canvas.style.cursor = isInspectMode ? "crosshair" : "";
-  }, [isInspectMode]);
+    if (isInspectMode || isDrawingArea) {
+      canvas.style.cursor = "crosshair";
+    } else {
+      canvas.style.cursor = "";
+    }
+  }, [isInspectMode, isDrawingArea]);
+
+  // Update saved areas GeoJSON source
+  useEffect(() => {
+    if (!mapRef.current) return;
+    const map = mapRef.current;
+    if (!map.getSource("saved-areas")) return;
+
+    const source = map.getSource("saved-areas") as maplibregl.GeoJSONSource;
+    const fc: FeatureCollection = {
+      type: "FeatureCollection",
+      features: savedAreas.map((area) => {
+        const sw = area.bounds.southWest;
+        const ne = area.bounds.northEast;
+        const isSelected = area.id === selectedAreaId;
+        return {
+          type: "Feature" as const,
+          geometry: {
+            type: "Polygon" as const,
+            coordinates: [[
+              [sw.lon, sw.lat],
+              [ne.lon, sw.lat],
+              [ne.lon, ne.lat],
+              [sw.lon, ne.lat],
+              [sw.lon, sw.lat],
+            ]],
+          },
+          properties: {
+            id: area.id,
+            name: area.name,
+            isSelected,
+          },
+        };
+      }),
+    };
+
+    source.setData(fc);
+  }, [savedAreas, selectedAreaId]);
+
+  // Fit bounds when selectedAreaId changes
+  useEffect(() => {
+    if (!mapRef.current || !selectedAreaId) return;
+    const area = savedAreas.find((a) => a.id === selectedAreaId);
+    if (!area) return;
+    const sw = area.bounds.southWest;
+    const ne = area.bounds.northEast;
+    mapRef.current.fitBounds(
+      [
+        [sw.lon, sw.lat],
+        [ne.lon, ne.lat],
+      ],
+      {
+        padding: 60,
+        duration: 1000,
+      }
+    );
+  }, [selectedAreaId, savedAreas]);
+
+  // Update draft area GeoJSON source
+  useEffect(() => {
+    if (!mapRef.current) return;
+    const map = mapRef.current;
+    if (!map.getSource("draft-area")) return;
+
+    const source = map.getSource("draft-area") as maplibregl.GeoJSONSource;
+    let coords: number[][][] = [];
+    if (draftBounds) {
+      const sw = draftBounds.southWest;
+      const ne = draftBounds.northEast;
+      coords = [[
+        [sw.lon, sw.lat],
+        [ne.lon, sw.lat],
+        [ne.lon, ne.lat],
+        [sw.lon, ne.lat],
+        [sw.lon, sw.lat],
+      ]];
+    }
+
+    source.setData({
+      type: "FeatureCollection",
+      features:
+        coords.length > 0
+          ? [
+              {
+                type: "Feature" as const,
+                geometry: {
+                  type: "Polygon" as const,
+                  coordinates: coords,
+                },
+                properties: {},
+              },
+            ]
+          : [],
+    });
+  }, [draftBounds]);
 
   const updateMapData = useCallback((vessels: Vessel[]) => {
     const query = searchQueryRef.current.trim().toLowerCase();
@@ -227,7 +359,6 @@ export default function VesselMap({
         }),
     };
 
-    // Avoid unnecessary GeoJSON updates if signature is identical
     const sig = JSON.stringify(geojson.features.map(f => [f.properties?.mmsi, f.geometry.coordinates, f.properties?.rotation]));
     if (sig === lastGeoJsonSigRef.current) {
       return;
@@ -277,7 +408,6 @@ export default function VesselMap({
         let url = "http://localhost:8000/api/v1/vessels";
         const query = searchQueryRef.current.trim().toLowerCase();
         
-        // If no search query, fetch using current viewport bounding box (BBOX optimization)
         if (!query && mapRef.current) {
           try {
             const bounds = mapRef.current.getBounds();
@@ -285,7 +415,7 @@ export default function VesselMap({
             const ne = bounds.getNorthEast();
             url += `?min_lat=${sw.lat}&max_lat=${ne.lat}&min_lon=${sw.lng}&max_lon=${ne.lng}`;
           } catch (e) {
-            // fallback to all vessels
+            // fallback
           }
         }
 
@@ -329,14 +459,79 @@ export default function VesselMap({
         },
       });
 
-      // Heatmap layer (below symbols layer)
+      map.addSource("saved-areas", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+
+      map.addSource("draft-area", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+
+      // Saved areas fill layer
+      map.addLayer({
+        id: "saved-areas-fill",
+        type: "fill",
+        source: "saved-areas",
+        paint: {
+          "fill-color": "#2dd4bf",
+          "fill-opacity": [
+            "case",
+            ["==", ["get", "isSelected"], true],
+            0.3,
+            0.12,
+          ],
+        },
+      });
+
+      // Saved areas outline layer
+      map.addLayer({
+        id: "saved-areas-outline",
+        type: "line",
+        source: "saved-areas",
+        paint: {
+          "line-color": "#2dd4bf",
+          "line-width": [
+            "case",
+            ["==", ["get", "isSelected"], true],
+            2.5,
+            1.5,
+          ],
+          "line-dasharray": [2, 1],
+        },
+      });
+
+      // Draft area fill / outline layer
+      map.addLayer({
+        id: "draft-area-fill",
+        type: "fill",
+        source: "draft-area",
+        paint: {
+          "fill-color": "#2dd4bf",
+          "fill-opacity": 0.2,
+        },
+      });
+
+      map.addLayer({
+        id: "draft-area-outline",
+        type: "line",
+        source: "draft-area",
+        paint: {
+          "line-color": "#2dd4bf",
+          "line-width": 2,
+          "line-dasharray": [3, 2],
+        },
+      });
+
+      // Heatmap layer
       map.addLayer(
         {
           id: "vessels-heatmap",
           type: "heatmap",
           source: "vessels",
           layout: {
-            visibility: showHeatmapRef.current ? "visible" : "none",
+            visibility: showHeatmap ? "visible" : "none",
           },
           paint: {
             "heatmap-weight": 1,
@@ -378,7 +573,7 @@ export default function VesselMap({
         type: "symbol",
         source: "vessels",
         layout: {
-          visibility: showSymbolsRef.current ? "visible" : "none",
+          visibility: showSymbols ? "visible" : "none",
           "icon-image": [
             "case",
             ["==", ["get", "hasDirection"], true],
@@ -420,13 +615,25 @@ export default function VesselMap({
       });
 
       map.on("click", (event) => {
+        if (isDrawingAreaRef.current) {
+          onMapClickDrawRef.current(event.lngLat.lat, event.lngLat.lng);
+          return;
+        }
         if (isInspectModeRef.current) {
           onSelectLocationRef.current(event.lngLat.lat, event.lngLat.lng);
         }
       });
 
+      map.on("click", "saved-areas-fill", (event) => {
+        if (isDrawingAreaRef.current || isInspectModeRef.current) return;
+        const feature = event.features?.[0];
+        if (!feature || !feature.properties) return;
+        const areaId = String(feature.properties.id);
+        onSelectAreaRef.current(areaId);
+      });
+
       map.on("click", "vessels-layer", (event) => {
-        if (isInspectModeRef.current) {
+        if (isDrawingAreaRef.current || isInspectModeRef.current) {
           return;
         }
         const feature = event.features?.[0];
@@ -440,18 +647,29 @@ export default function VesselMap({
       });
 
       map.on("mouseenter", "vessels-layer", () => {
-        if (!isInspectModeRef.current) {
+        if (!isInspectModeRef.current && !isDrawingAreaRef.current) {
           map.getCanvas().style.cursor = "pointer";
         }
       });
 
       map.on("mouseleave", "vessels-layer", () => {
-        if (!isInspectModeRef.current) {
+        if (!isInspectModeRef.current && !isDrawingAreaRef.current) {
           map.getCanvas().style.cursor = "";
         }
       });
 
-      // Debounced viewport move/zoom fetching (300ms)
+      map.on("mouseenter", "saved-areas-fill", () => {
+        if (!isInspectModeRef.current && !isDrawingAreaRef.current) {
+          map.getCanvas().style.cursor = "pointer";
+        }
+      });
+
+      map.on("mouseleave", "saved-areas-fill", () => {
+        if (!isInspectModeRef.current && !isDrawingAreaRef.current) {
+          map.getCanvas().style.cursor = "";
+        }
+      });
+
       let moveTimeout: ReturnType<typeof setTimeout>;
       map.on("moveend", () => {
         clearTimeout(moveTimeout);
@@ -475,7 +693,7 @@ export default function VesselMap({
       map.remove();
       mapRef.current = null;
     };
-  }, [updateMapData]);
+  }, [updateMapData, showHeatmap, showSymbols]);
 
   const isCached = selectedVessel?.source && selectedVessel.source.includes("(Cached)");
 

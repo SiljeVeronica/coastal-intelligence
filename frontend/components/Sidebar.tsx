@@ -1,6 +1,8 @@
 "use client";
 
 import EnvironmentPanel from "./EnvironmentPanel";
+import SavedAreasPanel from "./SavedAreasPanel";
+import { SavedArea, SavedAreaBounds } from "../types/savedArea";
 
 interface EnvironmentResponse {
   latitude: number;
@@ -38,6 +40,18 @@ interface SidebarProps {
   setShowSymbols: (show: boolean) => void;
   showHeatmap: boolean;
   setShowHeatmap: (show: boolean) => void;
+  savedAreas: SavedArea[];
+  selectedAreaId: string | null;
+  isDrawingArea: boolean;
+  drawingStep: "idle" | "corner1" | "corner2" | "naming";
+  draftBounds: SavedAreaBounds | null;
+  onStartNewArea: () => void;
+  onCancelDraw: () => void;
+  onSaveDraftArea: (name: string) => void;
+  onSelectArea: (areaId: string) => void;
+  onDeselectArea: () => void;
+  onRenameArea: (areaId: string, newName: string) => void;
+  onDeleteArea: (areaId: string) => void;
 }
 
 const CATEGORIES = [
@@ -68,11 +82,39 @@ export default function Sidebar({
   setShowSymbols,
   showHeatmap,
   setShowHeatmap,
+  savedAreas,
+  selectedAreaId,
+  isDrawingArea,
+  drawingStep,
+  draftBounds,
+  onStartNewArea,
+  onCancelDraw,
+  onSaveDraftArea,
+  onSelectArea,
+  onDeselectArea,
+  onRenameArea,
+  onDeleteArea,
 }: SidebarProps) {
   const isFiltered = searchQuery !== "" || selectedCategories.length > 0;
 
   return (
     <aside className="flex w-80 flex-col overflow-y-auto border-r border-slate-800 bg-[#070f18] p-4 text-white">
+      {/* Saved Areas Section */}
+      <SavedAreasPanel
+        savedAreas={savedAreas}
+        selectedAreaId={selectedAreaId}
+        isDrawingArea={isDrawingArea}
+        drawingStep={drawingStep}
+        draftBounds={draftBounds}
+        onStartNewArea={onStartNewArea}
+        onCancelDraw={onCancelDraw}
+        onSaveDraftArea={onSaveDraftArea}
+        onSelectArea={onSelectArea}
+        onDeselectArea={onDeselectArea}
+        onRenameArea={onRenameArea}
+        onDeleteArea={onDeleteArea}
+      />
+
       {/* Map Layers Section */}
       <div className="mb-4 rounded-lg border border-slate-800 bg-[#0b1623] p-3 text-white">
         <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">

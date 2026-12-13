@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import Header from "../components/Header";
 import Statistics from "../components/Statistics";
 import Sidebar from "../components/Sidebar";
 import VesselMap from "../components/VesselMap";
+import { SavedArea, SavedAreaBounds } from "../types/savedArea";
 
 interface Vessel {
   mmsi: number;
@@ -37,6 +38,8 @@ interface EnvironmentResponse {
   ocean_available: boolean;
 }
 
+const STORAGE_KEY = "coastal_intelligence_saved_areas";
+
 export default function Home() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
@@ -50,6 +53,14 @@ export default function Home() {
   const [showSymbols, setShowSymbols] = useState(true);
   const [showHeatmap, setShowHeatmap] = useState(false);
 
+  // Saved Areas state
+  const [savedAreas, setSavedAreas] = useState<SavedArea[]>([]);
+  const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
+  const [isDrawingArea, setIsDrawingArea] = useState(false);
+  const [drawingStep, setDrawingStep] = useState<"idle" | "corner1" | "corner2" | "naming">("idle");
+  const [drawingCorner1, setDrawingCorner1] = useState<{ lat: number; lon: number } | null>(null);
+  const [draftBounds, setDraftBounds] = useState<SavedAreaBounds | null>(null);
+
   // Environmental Intelligence state
   const [isInspectMode, setIsInspectMode] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState<{ lat: number; lon: number } | null>(null);
@@ -58,6 +69,31 @@ export default function Home() {
   const [environmentError, setEnvironmentError] = useState<string | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  // Load saved areas from localStorage on mount
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed: SavedArea[] = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setSavedAreas(parsed);
+        }
+      }
+    } catch (e) {
+      console.error("Failed to load saved areas from localStorage", e);
+    }
+  }, []);
+
+  // Save areas to localStorage on change
+  const persistSavedAreas = useCallback((areas: SavedArea[]) => {
+    setSavedAreas(areas);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(areas));
+    } catch (e) {
+      console.error("Failed to save areas to localStorage", e);
+    }
+  }, []);
 
   const toggleCategory = (category: string) => {
     setSelectedCategories((prev) =>
@@ -88,6 +124,82 @@ export default function Home() {
     setSelectedLocation(null);
     setEnvironmentData(null);
     setEnvironmentError(null);
+  };
+
+  // Saved Areas Handlers
+  const handleStartNewArea = () => {
+    setIsInspectMode(false);
+    setSelectedAreaId(null);
+    setIsDrawingArea(true);
+    setDrawingStep("corner1");
+    setDrawingCorner1(null);
+    setDraftBounds(null);
+  };
+
+  const handleCancelDraw = () => {
+    setIsDrawingArea(false);
+    setDrawingStep("idle");
+    setDrawingCorner1(null);
+    setDraftBounds(null);
+  };
+
+  const handleMapClickDraw = (lat: number, lon: number) => {
+    if (!isDrawingArea) return;
+
+    if (drawingStep === "corner1") {
+      setDrawingCorner1({ lat, lon });
+      setDrawingStep("corner2");
+    } else if (drawingStep === "corner2" && drawingCorner1) {
+      const southWest = {
+        lat: Math.min(drawingCorner1.lat, lat),
+        lon: Math.min(drawingCorner1.lon, lon),
+      };
+      const northEast = {
+        lat: Math.max(drawingCorner1.lat, lat),
+        lon: Math.max(drawingCorner1.lon, lon),
+      };
+      setDraftBounds({ southWest, northEast });
+      setDrawingStep("naming");
+    }
+  };
+
+  const handleSaveDraftArea = (name: string) => {
+    if (!draftBounds) return;
+    const newArea: SavedArea = {
+      id: crypto.randomUUID ? crypto.randomUUID() : `area_${Date.now()}_${Math.random()}`,
+      name: name.trim() || `Area ${savedAreas.length + 1}`,
+      bounds: draftBounds,
+      createdAt: Date.now(),
+    };
+
+    const updated = [newArea, ...savedAreas];
+    persistSavedAreas(updated);
+    setSelectedAreaId(newArea.id);
+    handleCancelDraw();
+  };
+
+  const handleSelectArea = (areaId: string) => {
+    setSelectedAreaId(areaId);
+    if (isDrawingArea) {
+      handleCancelDraw();
+    }
+  };
+
+  const handleDeselectArea = () => {
+    setSelectedAreaId(null);
+  };
+
+  const handleRenameArea = (areaId: string, newName: string) => {
+    const updated = savedAreas.map((a) => (a.id === areaId ? { ...a, name: newName } : a));
+    persistSavedAreas(updated);
+  };
+
+  const handleDeleteArea = (areaId: string) => {
+    const updated = savedAreas.filter((a) => a.id !== areaId);
+    persistSavedAreas(updated);
+    if (selectedAreaId === areaId) {
+      setSelectedAreaId(null);
+    }
   };
 
   // Fetch environment data when selectedLocation changes
@@ -192,6 +304,18 @@ export default function Home() {
           setShowSymbols={setShowSymbols}
           showHeatmap={showHeatmap}
           setShowHeatmap={setShowHeatmap}
+          savedAreas={savedAreas}
+          selectedAreaId={selectedAreaId}
+          isDrawingArea={isDrawingArea}
+          drawingStep={drawingStep}
+          draftBounds={draftBounds}
+          onStartNewArea={handleStartNewArea}
+          onCancelDraw={handleCancelDraw}
+          onSaveDraftArea={handleSaveDraftArea}
+          onSelectArea={handleSelectArea}
+          onDeselectArea={handleDeselectArea}
+          onRenameArea={handleRenameArea}
+          onDeleteArea={handleDeleteArea}
         />
 
         <section className="relative min-h-0 flex-1">
@@ -204,6 +328,14 @@ export default function Home() {
             onSelectLocation={handleSelectLocation}
             showSymbols={showSymbols}
             showHeatmap={showHeatmap}
+            savedAreas={savedAreas}
+            selectedAreaId={selectedAreaId}
+            isDrawingArea={isDrawingArea}
+            drawingStep={drawingStep}
+            drawingCorner1={drawingCorner1}
+            draftBounds={draftBounds}
+            onMapClickDraw={handleMapClickDraw}
+            onSelectArea={handleSelectArea}
           />
         </section>
       </div>
