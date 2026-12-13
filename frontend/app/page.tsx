@@ -259,8 +259,9 @@ export default function Home() {
       setEnvironmentError(null);
 
       try {
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
         const res = await fetch(
-          `http://localhost:8000/api/v1/environment?lat=${selectedLocation!.lat}&lon=${selectedLocation!.lon}`,
+          `${apiUrl}/api/v1/environment?lat=${selectedLocation!.lat}&lon=${selectedLocation!.lon}`,
           { signal: controller.signal }
         );
 
@@ -292,7 +293,8 @@ export default function Home() {
   useEffect(() => {
     async function checkHealth() {
       try {
-        const res = await fetch("http://localhost:8000/health");
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+        const res = await fetch(`${apiUrl}/health`);
         if (res.ok) {
           const data = await res.json();
           setIsConnected(Boolean(data.ais_connected));

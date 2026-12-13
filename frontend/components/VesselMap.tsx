@@ -473,7 +473,8 @@ export default function VesselMap({
       fetchController = new AbortController();
 
       try {
-        let url = "http://localhost:8000/api/v1/vessels";
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+        let url = `${apiUrl}/api/v1/vessels`;
         const query = searchQueryRef.current.trim().toLowerCase();
         
         if (!query && mapRef.current) {
