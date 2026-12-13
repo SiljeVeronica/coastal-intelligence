@@ -88,12 +88,15 @@ interface VesselMapProps {
   showHeatmap: boolean;
   savedAreas: SavedArea[];
   selectedAreaId: string | null;
+  editingAreaId: string | null;
+  editBounds: SavedAreaBounds | null;
   isDrawingArea: boolean;
   drawingStep: "idle" | "corner1" | "corner2" | "naming";
   drawingCorner1: { lat: number; lon: number } | null;
   draftBounds: SavedAreaBounds | null;
   onMapClickDraw: (lat: number, lon: number) => void;
   onSelectArea: (areaId: string) => void;
+  onUpdateEditBounds: (bounds: SavedAreaBounds) => void;
 }
 
 export default function VesselMap({
@@ -107,12 +110,15 @@ export default function VesselMap({
   showHeatmap,
   savedAreas,
   selectedAreaId,
+  editingAreaId,
+  editBounds,
   isDrawingArea,
   drawingStep,
   drawingCorner1,
   draftBounds,
   onMapClickDraw,
   onSelectArea,
+  onUpdateEditBounds,
 }: VesselMapProps) {
   const mapContainer = useRef<HTMLDivElement>(null);
   const [selectedVessel, setSelectedVessel] = useState<Vessel | null>(null);
@@ -131,6 +137,14 @@ export default function VesselMap({
   const isDrawingAreaRef = useRef(isDrawingArea);
   const onMapClickDrawRef = useRef(onMapClickDraw);
   const onSelectAreaRef = useRef(onSelectArea);
+  const editingAreaIdRef = useRef(editingAreaId);
+  const editBoundsRef = useRef(editBounds);
+  const onUpdateEditBoundsRef = useRef(onUpdateEditBounds);
+
+  // Dragging state for handles / body
+  const activeHandleRef = useRef<string | null>(null);
+  const dragStartLngLatRef = useRef<{ lng: number; lat: number } | null>(null);
+  const initialBoundsRef = useRef<SavedAreaBounds | null>(null);
 
   useEffect(() => {
     searchQueryRef.current = searchQuery;
@@ -143,6 +157,9 @@ export default function VesselMap({
     isDrawingAreaRef.current = isDrawingArea;
     onMapClickDrawRef.current = onMapClickDraw;
     onSelectAreaRef.current = onSelectArea;
+    editingAreaIdRef.current = editingAreaId;
+    editBoundsRef.current = editBounds;
+    onUpdateEditBoundsRef.current = onUpdateEditBounds;
   }, [
     searchQuery,
     selectedCategories,
@@ -154,6 +171,9 @@ export default function VesselMap({
     isDrawingArea,
     onMapClickDraw,
     onSelectArea,
+    editingAreaId,
+    editBounds,
+    onUpdateEditBounds,
   ]);
 
   // Toggle symbols layer visibility
@@ -206,7 +226,7 @@ export default function VesselMap({
     }
   }, [isInspectMode, isDrawingArea]);
 
-  // Update saved areas GeoJSON source
+  // Update saved areas GeoJSON source (accounting for active editBounds)
   useEffect(() => {
     if (!mapRef.current) return;
     const map = mapRef.current;
@@ -216,9 +236,11 @@ export default function VesselMap({
     const fc: FeatureCollection = {
       type: "FeatureCollection",
       features: savedAreas.map((area) => {
-        const sw = area.bounds.southWest;
-        const ne = area.bounds.northEast;
-        const isSelected = area.id === selectedAreaId;
+        const isEditing = area.id === editingAreaId && editBounds !== null;
+        const sw = isEditing ? editBounds!.southWest : area.bounds.southWest;
+        const ne = isEditing ? editBounds!.northEast : area.bounds.northEast;
+        const isSelected = area.id === selectedAreaId || isEditing;
+
         return {
           type: "Feature" as const,
           geometry: {
@@ -235,17 +257,63 @@ export default function VesselMap({
             id: area.id,
             name: area.name,
             isSelected,
+            isEditing,
           },
         };
       }),
     };
 
     source.setData(fc);
-  }, [savedAreas, selectedAreaId]);
+  }, [savedAreas, selectedAreaId, editingAreaId, editBounds]);
 
-  // Fit bounds when selectedAreaId changes
+  // Update 8 edit handles source when editingAreaId and editBounds are present
   useEffect(() => {
-    if (!mapRef.current || !selectedAreaId) return;
+    if (!mapRef.current) return;
+    const map = mapRef.current;
+    if (!map.getSource("edit-handles")) return;
+
+    const source = map.getSource("edit-handles") as maplibregl.GeoJSONSource;
+    if (!editingAreaId || !editBounds) {
+      source.setData({ type: "FeatureCollection", features: [] });
+      return;
+    }
+
+    const sw = editBounds.southWest;
+    const ne = editBounds.northEast;
+    const midLat = (sw.lat + ne.lat) / 2;
+    const midLon = (sw.lon + ne.lon) / 2;
+
+    const handles = [
+      { id: "nw", lon: sw.lat > ne.lat ? sw.lon : sw.lon, lat: ne.lat },
+      { id: "ne", lon: ne.lon, lat: ne.lat },
+      { id: "se", lon: ne.lon, lat: sw.lat },
+      { id: "sw", lon: sw.lon, lat: sw.lat },
+      { id: "top", lon: midLon, lat: ne.lat },
+      { id: "bottom", lon: midLon, lat: sw.lat },
+      { id: "left", lon: sw.lon, lat: midLat },
+      { id: "right", lon: ne.lon, lat: midLat },
+    ];
+
+    const fc: FeatureCollection = {
+      type: "FeatureCollection",
+      features: handles.map((h) => ({
+        type: "Feature" as const,
+        geometry: {
+          type: "Point" as const,
+          coordinates: [h.lon, h.lat],
+        },
+        properties: {
+          handleId: h.id,
+        },
+      })),
+    };
+
+    source.setData(fc);
+  }, [editingAreaId, editBounds]);
+
+  // Fit bounds when selectedAreaId changes (and not actively editing)
+  useEffect(() => {
+    if (!mapRef.current || !selectedAreaId || editingAreaId) return;
     const area = savedAreas.find((a) => a.id === selectedAreaId);
     if (!area) return;
     const sw = area.bounds.southWest;
@@ -260,7 +328,7 @@ export default function VesselMap({
         duration: 1000,
       }
     );
-  }, [selectedAreaId, savedAreas]);
+  }, [selectedAreaId, savedAreas, editingAreaId]);
 
   // Update draft area GeoJSON source
   useEffect(() => {
@@ -469,7 +537,12 @@ export default function VesselMap({
         data: { type: "FeatureCollection", features: [] },
       });
 
-      // Saved areas fill layer
+      map.addSource("edit-handles", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+
+      // Saved areas fill layer (reduced opacity, clean visible borders)
       map.addLayer({
         id: "saved-areas-fill",
         type: "fill",
@@ -478,9 +551,11 @@ export default function VesselMap({
           "fill-color": "#2dd4bf",
           "fill-opacity": [
             "case",
+            ["==", ["get", "isEditing"], true],
+            0.1,
             ["==", ["get", "isSelected"], true],
-            0.3,
             0.12,
+            0.06,
           ],
         },
       });
@@ -494,11 +569,23 @@ export default function VesselMap({
           "line-color": "#2dd4bf",
           "line-width": [
             "case",
-            ["==", ["get", "isSelected"], true],
-            2.5,
+            ["any", ["==", ["get", "isSelected"], true], ["==", ["get", "isEditing"], true]],
+            2,
             1.5,
           ],
-          "line-dasharray": [2, 1],
+        },
+      });
+
+      // Edit handles layer
+      map.addLayer({
+        id: "edit-handles-layer",
+        type: "circle",
+        source: "edit-handles",
+        paint: {
+          "circle-radius": 7,
+          "circle-color": "#2dd4bf",
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#0b1623",
         },
       });
 
@@ -509,7 +596,7 @@ export default function VesselMap({
         source: "draft-area",
         paint: {
           "fill-color": "#2dd4bf",
-          "fill-opacity": 0.2,
+          "fill-opacity": 0.15,
         },
       });
 
@@ -614,7 +701,108 @@ export default function VesselMap({
         },
       });
 
+      // Handle mousedown on edit handles for dragging
+      map.on("mousedown", "edit-handles-layer", (e) => {
+        if (!editingAreaIdRef.current || !editBoundsRef.current) return;
+        const feature = e.features?.[0];
+        if (!feature || !feature.properties) return;
+
+        e.preventDefault();
+        map.dragPan.disable();
+
+        activeHandleRef.current = String(feature.properties.handleId);
+        dragStartLngLatRef.current = { lng: e.lngLat.lng, lat: e.lngLat.lat };
+        initialBoundsRef.current = JSON.parse(JSON.stringify(editBoundsRef.current));
+      });
+
+      // Handle mousedown on editing polygon body for moving the rectangle
+      map.on("mousedown", "saved-areas-fill", (e) => {
+        if (!editingAreaIdRef.current || !editBoundsRef.current) return;
+        const feature = e.features?.[0];
+        if (!feature || !feature.properties || !feature.properties.isEditing) return;
+
+        e.preventDefault();
+        map.dragPan.disable();
+
+        activeHandleRef.current = "body";
+        dragStartLngLatRef.current = { lng: e.lngLat.lng, lat: e.lngLat.lat };
+        initialBoundsRef.current = JSON.parse(JSON.stringify(editBoundsRef.current));
+      });
+
+      // Mouse move on map during handle/body drag
+      map.on("mousemove", (e) => {
+        if (!activeHandleRef.current || !dragStartLngLatRef.current || !initialBoundsRef.current || !editBoundsRef.current) {
+          return;
+        }
+
+        const dLon = e.lngLat.lng - dragStartLngLatRef.current.lng;
+        const dLat = e.lngLat.lat - dragStartLngLatRef.current.lat;
+        const init = initialBoundsRef.current;
+        const curr = {
+          southWest: { ...init.southWest },
+          northEast: { ...init.northEast },
+        };
+
+        const handle = activeHandleRef.current;
+        if (handle === "body") {
+          curr.southWest.lat += dLat;
+          curr.southWest.lon += dLon;
+          curr.northEast.lat += dLat;
+          curr.northEast.lon += dLon;
+        } else if (handle === "nw") {
+          curr.northEast.lat += dLat;
+          curr.southWest.lon += dLon;
+        } else if (handle === "ne") {
+          curr.northEast.lat += dLat;
+          curr.northEast.lon += dLon;
+        } else if (handle === "se") {
+          curr.southWest.lat += dLat;
+          curr.northEast.lon += dLon;
+        } else if (handle === "sw") {
+          curr.southWest.lat += dLat;
+          curr.southWest.lon += dLon;
+        } else if (handle === "top") {
+          curr.northEast.lat += dLat;
+        } else if (handle === "bottom") {
+          curr.southWest.lat += dLat;
+        } else if (handle === "left") {
+          curr.southWest.lon += dLon;
+        } else if (handle === "right") {
+          curr.northEast.lon += dLon;
+        }
+
+        // Normalize bounds so sw is always min and ne is always max
+        const normalized: SavedAreaBounds = {
+          southWest: {
+            lat: Math.min(curr.southWest.lat, curr.northEast.lat),
+            lon: Math.min(curr.southWest.lon, curr.northEast.lon),
+          },
+          northEast: {
+            lat: Math.max(curr.southWest.lat, curr.northEast.lat),
+            lon: Math.max(curr.southWest.lon, curr.northEast.lon),
+          },
+        };
+
+        onUpdateEditBoundsRef.current(normalized);
+      });
+
+      // Mouse up to end drag
+      const handleMouseUp = () => {
+        if (activeHandleRef.current) {
+          activeHandleRef.current = null;
+          dragStartLngLatRef.current = null;
+          initialBoundsRef.current = null;
+          if (mapRef.current) {
+            mapRef.current.dragPan.enable();
+          }
+        }
+      };
+
+      map.on("mouseup", handleMouseUp);
+      map.on("touchend", handleMouseUp);
+
       map.on("click", (event) => {
+        if (activeHandleRef.current) return;
         if (isDrawingAreaRef.current) {
           onMapClickDrawRef.current(event.lngLat.lat, event.lngLat.lng);
           return;
@@ -625,7 +813,7 @@ export default function VesselMap({
       });
 
       map.on("click", "saved-areas-fill", (event) => {
-        if (isDrawingAreaRef.current || isInspectModeRef.current) return;
+        if (isDrawingAreaRef.current || isInspectModeRef.current || editingAreaIdRef.current) return;
         const feature = event.features?.[0];
         if (!feature || !feature.properties) return;
         const areaId = String(feature.properties.id);
@@ -633,7 +821,7 @@ export default function VesselMap({
       });
 
       map.on("click", "vessels-layer", (event) => {
-        if (isDrawingAreaRef.current || isInspectModeRef.current) {
+        if (isDrawingAreaRef.current || isInspectModeRef.current || editingAreaIdRef.current) {
           return;
         }
         const feature = event.features?.[0];
@@ -647,13 +835,13 @@ export default function VesselMap({
       });
 
       map.on("mouseenter", "vessels-layer", () => {
-        if (!isInspectModeRef.current && !isDrawingAreaRef.current) {
+        if (!isInspectModeRef.current && !isDrawingAreaRef.current && !editingAreaIdRef.current) {
           map.getCanvas().style.cursor = "pointer";
         }
       });
 
       map.on("mouseleave", "vessels-layer", () => {
-        if (!isInspectModeRef.current && !isDrawingAreaRef.current) {
+        if (!isInspectModeRef.current && !isDrawingAreaRef.current && !editingAreaIdRef.current) {
           map.getCanvas().style.cursor = "";
         }
       });
@@ -668,6 +856,14 @@ export default function VesselMap({
         if (!isInspectModeRef.current && !isDrawingAreaRef.current) {
           map.getCanvas().style.cursor = "";
         }
+      });
+
+      map.on("mouseenter", "edit-handles-layer", () => {
+        map.getCanvas().style.cursor = "move";
+      });
+
+      map.on("mouseleave", "edit-handles-layer", () => {
+        map.getCanvas().style.cursor = "";
       });
 
       let moveTimeout: ReturnType<typeof setTimeout>;

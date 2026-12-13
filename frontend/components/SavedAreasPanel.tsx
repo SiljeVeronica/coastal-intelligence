@@ -6,6 +6,7 @@ import { SavedArea, SavedAreaBounds } from "../types/savedArea";
 interface SavedAreasPanelProps {
   savedAreas: SavedArea[];
   selectedAreaId: string | null;
+  editingAreaId: string | null;
   isDrawingArea: boolean;
   drawingStep: "idle" | "corner1" | "corner2" | "naming";
   draftBounds: SavedAreaBounds | null;
@@ -16,11 +17,15 @@ interface SavedAreasPanelProps {
   onDeselectArea: () => void;
   onRenameArea: (areaId: string, newName: string) => void;
   onDeleteArea: (areaId: string) => void;
+  onStartEditArea: (area: SavedArea) => void;
+  onSaveEdit: () => void;
+  onCancelEdit: () => void;
 }
 
 export default function SavedAreasPanel({
   savedAreas,
   selectedAreaId,
+  editingAreaId,
   isDrawingArea,
   drawingStep,
   draftBounds,
@@ -31,12 +36,15 @@ export default function SavedAreasPanel({
   onDeselectArea,
   onRenameArea,
   onDeleteArea,
+  onStartEditArea,
+  onSaveEdit,
+  onCancelEdit,
 }: SavedAreasPanelProps) {
   const [draftName, setDraftName] = useState("");
-  const [editingAreaId, setEditingAreaId] = useState<string | null>(null);
+  const [renamingAreaId, setRenamingAreaId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const namingInputRef = useRef<HTMLInputElement>(null);
-  const editInputRef = useRef<HTMLInputElement>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
 
   // Focus naming input when entering "naming" step
   useEffect(() => {
@@ -51,13 +59,13 @@ export default function SavedAreasPanel({
 
   // Focus rename input when editing starts
   useEffect(() => {
-    if (editingAreaId) {
+    if (renamingAreaId) {
       setTimeout(() => {
-        editInputRef.current?.focus();
-        editInputRef.current?.select();
+        renameInputRef.current?.focus();
+        renameInputRef.current?.select();
       }, 50);
     }
-  }, [editingAreaId]);
+  }, [renamingAreaId]);
 
   const handleSaveSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,7 +76,7 @@ export default function SavedAreasPanel({
 
   const handleStartRename = (area: SavedArea, e: React.MouseEvent) => {
     e.stopPropagation();
-    setEditingAreaId(area.id);
+    setRenamingAreaId(area.id);
     setEditName(area.name);
   };
 
@@ -78,17 +86,22 @@ export default function SavedAreasPanel({
     if (trimmed) {
       onRenameArea(areaId, trimmed);
     }
-    setEditingAreaId(null);
+    setRenamingAreaId(null);
   };
 
   const handleCancelRename = () => {
-    setEditingAreaId(null);
+    setRenamingAreaId(null);
     setEditName("");
   };
 
   const handleDelete = (areaId: string, e: React.MouseEvent) => {
     e.stopPropagation();
     onDeleteArea(areaId);
+  };
+
+  const handleEditClick = (area: SavedArea, e: React.MouseEvent) => {
+    e.stopPropagation();
+    onStartEditArea(area);
   };
 
   return (
@@ -106,7 +119,7 @@ export default function SavedAreasPanel({
           )}
         </div>
 
-        {!isDrawingArea ? (
+        {!isDrawingArea && !editingAreaId ? (
           <button
             type="button"
             onClick={onStartNewArea}
@@ -115,7 +128,7 @@ export default function SavedAreasPanel({
             <span>+</span>
             <span>New area</span>
           </button>
-        ) : (
+        ) : isDrawingArea ? (
           <button
             type="button"
             onClick={onCancelDraw}
@@ -123,8 +136,34 @@ export default function SavedAreasPanel({
           >
             Cancel
           </button>
-        )}
+        ) : null}
       </div>
+
+      {/* Editing Area Mode Card */}
+      {editingAreaId && (
+        <div className="mb-3 rounded-lg border border-teal-500/50 bg-teal-950/30 p-2.5 text-xs shadow-md">
+          <p className="font-semibold text-teal-300">Editing Area Bounds</p>
+          <p className="mt-1 text-[11px] text-slate-400">
+            Drag rectangle handles on the map to resize or move.
+          </p>
+          <div className="mt-2 flex items-center space-x-2">
+            <button
+              type="button"
+              onClick={onSaveEdit}
+              className="flex-1 rounded bg-teal-500 py-1 text-center text-xs font-semibold text-slate-950 transition-colors hover:bg-teal-400"
+            >
+              Save changes
+            </button>
+            <button
+              type="button"
+              onClick={onCancelEdit}
+              className="rounded border border-slate-700 bg-[#070f18] px-2.5 py-1 text-xs text-slate-400 transition-colors hover:text-white"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Drawing Mode State Card */}
       {isDrawingArea && (
@@ -184,7 +223,7 @@ export default function SavedAreasPanel({
       )}
 
       {/* Selected Area Indicator and Deselect Option */}
-      {!isDrawingArea && selectedAreaId && (
+      {!isDrawingArea && !editingAreaId && selectedAreaId && (
         <div className="mb-2 flex items-center justify-between text-[11px] text-slate-400">
           <span>Active selection highlighted on map</span>
           <button
@@ -209,7 +248,8 @@ export default function SavedAreasPanel({
         <div className="max-h-52 space-y-1.5 overflow-y-auto pr-0.5">
           {savedAreas.map((area) => {
             const isSelected = area.id === selectedAreaId;
-            const isEditing = area.id === editingAreaId;
+            const isEditing = area.id === renamingAreaId;
+            const isCurrentlyEditingThis = area.id === editingAreaId;
 
             if (isEditing) {
               return (
@@ -219,7 +259,7 @@ export default function SavedAreasPanel({
                   className="flex items-center space-x-1.5 rounded-lg border border-teal-500/50 bg-[#070f18] p-1.5"
                 >
                   <input
-                    ref={editInputRef}
+                    ref={renameInputRef}
                     type="text"
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
@@ -251,6 +291,7 @@ export default function SavedAreasPanel({
               <div
                 key={area.id}
                 onClick={() => {
+                  if (editingAreaId) return;
                   if (isSelected) {
                     onDeselectArea();
                   } else {
@@ -258,7 +299,9 @@ export default function SavedAreasPanel({
                   }
                 }}
                 className={`group flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-xs transition-colors ${
-                  isSelected
+                  isCurrentlyEditingThis
+                    ? "border border-teal-400 bg-teal-950/60 text-white shadow-md ring-1 ring-teal-400/50"
+                    : isSelected
                     ? "border border-teal-500 bg-teal-950/40 text-white shadow-sm"
                     : "border border-slate-800 bg-[#070f18] text-slate-300 hover:border-slate-700 hover:text-white"
                 }`}
@@ -267,7 +310,7 @@ export default function SavedAreasPanel({
                   <div className="flex items-center space-x-1.5">
                     <span
                       className={`h-2 w-2 rounded-sm ${
-                        isSelected ? "bg-teal-400 shadow-sm" : "border border-slate-500 bg-transparent"
+                        isSelected || isCurrentlyEditingThis ? "bg-teal-400 shadow-sm" : "border border-slate-500 bg-transparent"
                       }`}
                     />
                     <span className="truncate font-medium">{area.name}</span>
@@ -279,49 +322,77 @@ export default function SavedAreasPanel({
                 </div>
 
                 <div className="flex items-center space-x-1 opacity-70 transition-opacity group-hover:opacity-100">
-                  <button
-                    type="button"
-                    onClick={(e) => handleStartRename(area, e)}
-                    title="Rename area"
-                    aria-label={`Rename ${area.name}`}
-                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-teal-300"
-                  >
-                    <svg
-                      className="h-3.5 w-3.5"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
+                  {!editingAreaId && (
+                    <button
+                      type="button"
+                      onClick={(e) => handleEditClick(area, e)}
+                      title="Edit area bounds"
+                      aria-label={`Edit bounds for ${area.name}`}
+                      className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-teal-300"
                     >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="2"
-                        d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
-                      />
-                    </svg>
-                  </button>
+                      <svg
+                        className="h-3.5 w-3.5"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="2"
+                          d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"
+                        />
+                      </svg>
+                    </button>
+                  )}
 
-                  <button
-                    type="button"
-                    onClick={(e) => handleDelete(area.id, e)}
-                    title="Delete area"
-                    aria-label={`Delete ${area.name}`}
-                    className="rounded p-1 text-slate-400 hover:bg-red-950/40 hover:text-red-400"
-                  >
-                    <svg
-                      className="h-3.5 w-3.5"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
+                  {!editingAreaId && (
+                    <button
+                      type="button"
+                      onClick={(e) => handleStartRename(area, e)}
+                      title="Rename area"
+                      aria-label={`Rename ${area.name}`}
+                      className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-teal-300"
                     >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="2"
-                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                      />
-                    </svg>
-                  </button>
+                      <svg
+                        className="h-3.5 w-3.5"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="2"
+                          d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
+                        />
+                      </svg>
+                    </button>
+                  )}
+
+                  {!editingAreaId && (
+                    <button
+                      type="button"
+                      onClick={(e) => handleDelete(area.id, e)}
+                      title="Delete area"
+                      aria-label={`Delete ${area.name}`}
+                      className="rounded p-1 text-slate-400 hover:bg-red-950/40 hover:text-red-400"
+                    >
+                      <svg
+                        className="h-3.5 w-3.5"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="2"
+                          d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                        />
+                      </svg>
+                    </button>
+                  )}
                 </div>
               </div>
             );

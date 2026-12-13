@@ -42,6 +42,7 @@ interface SidebarProps {
   setShowHeatmap: (show: boolean) => void;
   savedAreas: SavedArea[];
   selectedAreaId: string | null;
+  editingAreaId: string | null;
   isDrawingArea: boolean;
   drawingStep: "idle" | "corner1" | "corner2" | "naming";
   draftBounds: SavedAreaBounds | null;
@@ -52,6 +53,9 @@ interface SidebarProps {
   onDeselectArea: () => void;
   onRenameArea: (areaId: string, newName: string) => void;
   onDeleteArea: (areaId: string) => void;
+  onStartEditArea: (area: SavedArea) => void;
+  onSaveEdit: () => void;
+  onCancelEdit: () => void;
 }
 
 const CATEGORIES = [
@@ -84,6 +88,7 @@ export default function Sidebar({
   setShowHeatmap,
   savedAreas,
   selectedAreaId,
+  editingAreaId,
   isDrawingArea,
   drawingStep,
   draftBounds,
@@ -94,6 +99,9 @@ export default function Sidebar({
   onDeselectArea,
   onRenameArea,
   onDeleteArea,
+  onStartEditArea,
+  onSaveEdit,
+  onCancelEdit,
 }: SidebarProps) {
   const isFiltered = searchQuery !== "" || selectedCategories.length > 0;
 
@@ -103,6 +111,7 @@ export default function Sidebar({
       <SavedAreasPanel
         savedAreas={savedAreas}
         selectedAreaId={selectedAreaId}
+        editingAreaId={editingAreaId}
         isDrawingArea={isDrawingArea}
         drawingStep={drawingStep}
         draftBounds={draftBounds}
@@ -113,6 +122,9 @@ export default function Sidebar({
         onDeselectArea={onDeselectArea}
         onRenameArea={onRenameArea}
         onDeleteArea={onDeleteArea}
+        onStartEditArea={onStartEditArea}
+        onSaveEdit={onSaveEdit}
+        onCancelEdit={onCancelEdit}
       />
 
       {/* Map Layers Section */}

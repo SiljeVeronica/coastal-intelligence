@@ -61,6 +61,11 @@ export default function Home() {
   const [drawingCorner1, setDrawingCorner1] = useState<{ lat: number; lon: number } | null>(null);
   const [draftBounds, setDraftBounds] = useState<SavedAreaBounds | null>(null);
 
+  // Editing Area state
+  const [editingAreaId, setEditingAreaId] = useState<string | null>(null);
+  const [editBounds, setEditBounds] = useState<SavedAreaBounds | null>(null);
+  const [originalEditBounds, setOriginalEditBounds] = useState<SavedAreaBounds | null>(null);
+
   // Environmental Intelligence state
   const [isInspectMode, setIsInspectMode] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState<{ lat: number; lon: number } | null>(null);
@@ -128,6 +133,7 @@ export default function Home() {
 
   // Saved Areas Handlers
   const handleStartNewArea = () => {
+    if (editingAreaId) handleCancelEdit();
     setIsInspectMode(false);
     setSelectedAreaId(null);
     setIsDrawingArea(true);
@@ -179,6 +185,7 @@ export default function Home() {
   };
 
   const handleSelectArea = (areaId: string) => {
+    if (editingAreaId) return;
     setSelectedAreaId(areaId);
     if (isDrawingArea) {
       handleCancelDraw();
@@ -186,6 +193,7 @@ export default function Home() {
   };
 
   const handleDeselectArea = () => {
+    if (editingAreaId) return;
     setSelectedAreaId(null);
   };
 
@@ -195,11 +203,42 @@ export default function Home() {
   };
 
   const handleDeleteArea = (areaId: string) => {
+    if (editingAreaId === areaId) {
+      handleCancelEdit();
+    }
     const updated = savedAreas.filter((a) => a.id !== areaId);
     persistSavedAreas(updated);
     if (selectedAreaId === areaId) {
       setSelectedAreaId(null);
     }
+  };
+
+  // Editing Area Handlers
+  const handleStartEditArea = (area: SavedArea) => {
+    if (isDrawingArea) handleCancelDraw();
+    setSelectedAreaId(area.id);
+    setEditingAreaId(area.id);
+    setEditBounds(JSON.parse(JSON.stringify(area.bounds)));
+    setOriginalEditBounds(JSON.parse(JSON.stringify(area.bounds)));
+  };
+
+  const handleUpdateEditBounds = (newBounds: SavedAreaBounds) => {
+    setEditBounds(newBounds);
+  };
+
+  const handleSaveEdit = () => {
+    if (!editingAreaId || !editBounds) return;
+    const updated = savedAreas.map((a) => (a.id === editingAreaId ? { ...a, bounds: editBounds } : a));
+    persistSavedAreas(updated);
+    setEditingAreaId(null);
+    setEditBounds(null);
+    setOriginalEditBounds(null);
+  };
+
+  const handleCancelEdit = () => {
+    setEditingAreaId(null);
+    setEditBounds(null);
+    setOriginalEditBounds(null);
   };
 
   // Fetch environment data when selectedLocation changes
@@ -306,6 +345,7 @@ export default function Home() {
           setShowHeatmap={setShowHeatmap}
           savedAreas={savedAreas}
           selectedAreaId={selectedAreaId}
+          editingAreaId={editingAreaId}
           isDrawingArea={isDrawingArea}
           drawingStep={drawingStep}
           draftBounds={draftBounds}
@@ -316,6 +356,9 @@ export default function Home() {
           onDeselectArea={handleDeselectArea}
           onRenameArea={handleRenameArea}
           onDeleteArea={handleDeleteArea}
+          onStartEditArea={handleStartEditArea}
+          onSaveEdit={handleSaveEdit}
+          onCancelEdit={handleCancelEdit}
         />
 
         <section className="relative min-h-0 flex-1">
@@ -330,12 +373,15 @@ export default function Home() {
             showHeatmap={showHeatmap}
             savedAreas={savedAreas}
             selectedAreaId={selectedAreaId}
+            editingAreaId={editingAreaId}
+            editBounds={editBounds}
             isDrawingArea={isDrawingArea}
             drawingStep={drawingStep}
             drawingCorner1={drawingCorner1}
             draftBounds={draftBounds}
             onMapClickDraw={handleMapClickDraw}
             onSelectArea={handleSelectArea}
+            onUpdateEditBounds={handleUpdateEditBounds}
           />
         </section>
       </div>
