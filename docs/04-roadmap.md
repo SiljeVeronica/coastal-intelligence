@@ -52,7 +52,7 @@
 - [x] Display weather and ocean conditions
 - [x] Allow users to draw areas on the map
 - [x] Save favorite areas
-- [ ] Resize and move saved areas
+- [x] Resize and move saved areas
 - [x] Save areas in the browser
 - [x] Improve map performance
 
@@ -85,8 +85,6 @@
 - [ ] Improve mobile and tablet support
 - [ ] Test the application with potential users
 - [ ] Collect user feedback
-- [ ] Fix resizing and moving of saved areas
-- [ ] Improve area creation and editing
 
 ## Phase 6 — Area Monitoring & Alerts
 
